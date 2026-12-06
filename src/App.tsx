@@ -56,9 +56,9 @@ import {
 // ============================================================================
 // CONFIGURACIÓN DE FIREBASE Y ENTORNO (COMPATIBLE CON PREVIEW, VITE Y VERCEL)
 // ============================================================================
-const getEnvVar = (key: string, fallback = ''): string => {
+const getEnvVar = (key, fallback = '') => {
   try {
-    const metaEnv = (import.meta as any)?.env;
+    const metaEnv = import.meta?.env;
     if (metaEnv && metaEnv[key]) {
       return String(metaEnv[key]);
     }
@@ -69,8 +69,8 @@ const getEnvVar = (key: string, fallback = ''): string => {
     }
   } catch (e) {}
   try {
-    if (typeof window !== 'undefined' && (window as any).__ENV__ && (window as any).__ENV__[key]) {
-      return String((window as any).__ENV__[key]);
+    if (typeof window !== 'undefined' && window.__ENV__ && window.__ENV__[key]) {
+      return String(window.__ENV__[key]);
     }
   } catch (e) {}
   return fallback;
@@ -87,7 +87,7 @@ const DEFAULT_FIREBASE_CONFIG = {
 
 const GEMINI_API_KEY = getEnvVar('VITE_GEMINI_API_KEY', '');
 
-async function resolveAvailableGeminiModels(apiKey: string): Promise<string[]> {
+async function resolveAvailableGeminiModels(apiKey) {
   const fallbackList = [
     'gemini-2.5-flash',
     'gemini-2.5-flash-lite',
@@ -95,7 +95,7 @@ async function resolveAvailableGeminiModels(apiKey: string): Promise<string[]> {
     'gemini-3.0-flash',
   ];
 
-  const isExcludedModel = (name: string) =>
+  const isExcludedModel = (name) =>
     /(-tts|audio|live|imagen|veo|embedding)/i.test(name);
 
   try {
@@ -107,19 +107,19 @@ async function resolveAvailableGeminiModels(apiKey: string): Promise<string[]> {
     const data = await res.json();
     const supported = (data?.models || [])
       .filter(
-        (m: any) =>
+        (m) =>
           Array.isArray(m.supportedGenerationMethods) &&
           m.supportedGenerationMethods.includes('generateContent')
       )
-      .map((m: any) => String(m.name || '').replace(/^models\//, ''))
-      .filter((name: string) => Boolean(name) && !isExcludedModel(name));
+      .map((m) => String(m.name || '').replace(/^models\//, ''))
+      .filter((name) => Boolean(name) && !isExcludedModel(name));
 
     const preferredFlash = supported.filter(
-      (name: string) => name.includes('2.5-flash') || name.includes('flash')
+      (name) => name.includes('2.5-flash') || name.includes('flash')
     );
-    const others = supported.filter((name: string) => !preferredFlash.includes(name));
+    const others = supported.filter((name) => !preferredFlash.includes(name));
     const merged = Array.from(new Set([...preferredFlash, ...others, ...fallbackList])).filter(
-      (name: string) => !isExcludedModel(name)
+      (name) => !isExcludedModel(name)
     );
 
     return merged.length > 0 ? merged : fallbackList;
@@ -128,9 +128,9 @@ async function resolveAvailableGeminiModels(apiKey: string): Promise<string[]> {
   }
 }
 
-async function callGeminiAPI(apiKey: string, contents: any[], generationConfig: any = {}) {
+async function callGeminiAPI(apiKey, contents, generationConfig = {}) {
   const modelsToTry = await resolveAvailableGeminiModels(apiKey);
-  let lastError: Error | null = null;
+  let lastError = null;
 
   for (const model of modelsToTry) {
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
@@ -170,15 +170,15 @@ async function callGeminiAPI(apiKey: string, contents: any[], generationConfig: 
   throw lastError || new Error('Ningún modelo de Gemini respondió correctamente.');
 }
 
-let firebaseApp: any = null;
-let auth: any = null;
-let db: any = null;
-let firebaseInitError: string | null = null;
+let firebaseApp = null;
+let auth = null;
+let db = null;
+let firebaseInitError = null;
 
 try {
   const rawGlobalConfig =
-    typeof window !== 'undefined' && typeof (window as any).__firebase_config !== 'undefined'
-      ? JSON.parse((window as any).__firebase_config)
+    typeof window !== 'undefined' && typeof window.__firebase_config !== 'undefined'
+      ? JSON.parse(window.__firebase_config)
       : null;
   const activeConfig =
     rawGlobalConfig && rawGlobalConfig.apiKey ? rawGlobalConfig : DEFAULT_FIREBASE_CONFIG;
@@ -190,13 +190,13 @@ try {
   } else {
     firebaseInitError = 'Faltan credenciales de Firebase';
   }
-} catch (err: any) {
+} catch (err) {
   firebaseInitError = err?.message || 'Error inicializando Firebase';
 }
 
 const APP_ID =
-  typeof window !== 'undefined' && typeof (window as any).__app_id !== 'undefined'
-    ? (window as any).__app_id
+  typeof window !== 'undefined' && typeof window.__app_id !== 'undefined'
+    ? window.__app_id
     : 'almacen-control-pro';
 
 // ============================================================================
@@ -343,12 +343,12 @@ const INITIAL_SAMPLE_PRODUCTS = [
   },
 ];
 
-const formatMoney = (val: any): string => {
+const formatMoney = (val) => {
   const num = Number(val) || 0;
   return '$' + Math.round(num).toLocaleString('es-AR');
 };
 
-const roundPrice = (rawPrice: any, step = 100, threshold = 40): number => {
+const roundPrice = (rawPrice, step = 100, threshold = 40) => {
   const price = Number(rawPrice) || 0;
   if (step <= 1) return Math.round(price);
   const base = Math.floor(price / step) * step;
@@ -356,7 +356,7 @@ const roundPrice = (rawPrice: any, step = 100, threshold = 40): number => {
   return remainder >= threshold ? base + step : base;
 };
 
-const formatDateTime = (ts: any): string => {
+const formatDateTime = (ts) => {
   if (!ts) return '';
   const d = new Date(ts);
   return d.toLocaleString('es-AR', {
@@ -367,7 +367,7 @@ const formatDateTime = (ts: any): string => {
   });
 };
 
-const isToday = (ts: any): boolean => {
+const isToday = (ts) => {
   if (!ts) return false;
   const d = new Date(ts);
   const now = new Date();
@@ -382,7 +382,7 @@ const isToday = (ts: any): boolean => {
 // COMPONENTE PRINCIPAL: APP
 // ============================================================================
 export default function App() {
-  const [user, setUser] = useState<any>(null);
+  const [user, setUser] = useState(null);
   const [authReady, setAuthReady] = useState(false);
   const [storeCode, setStoreCode] = useState(() => {
     try {
@@ -394,12 +394,12 @@ export default function App() {
   const [showSyncModal, setShowSyncModal] = useState(false);
   const [tempStoreCode, setTempStoreCode] = useState(storeCode);
 
-  const [products, setProducts] = useState<any[]>([]);
-  const [sales, setSales] = useState<any[]>([]);
-  const [expenses, setExpenses] = useState<any[]>([]);
-  const [customers, setCustomers] = useState<any[]>([]);
-  const [cashiers, setCashiers] = useState<any[]>(DEFAULT_CASHIERS);
-  const [cart, setCart] = useState<any[]>([]);
+  const [products, setProducts] = useState([]);
+  const [sales, setSales] = useState([]);
+  const [expenses, setExpenses] = useState([]);
+  const [customers, setCustomers] = useState([]);
+  const [cashiers, setCashiers] = useState(DEFAULT_CASHIERS);
+  const [cart, setCart] = useState([]);
   const [storeSettings, setStoreSettings] = useState({
     name: 'Mi Almacén',
     roundStep: 100,
@@ -408,9 +408,9 @@ export default function App() {
   });
 
   const [activeTab, setActiveTab] = useState('pos');
-  const [activeCashier, setActiveCashier] = useState<any>(null);
+  const [activeCashier, setActiveCashier] = useState(null);
   const [showTurnModal, setShowTurnModal] = useState(true);
-  const [pinTargetCashier, setPinTargetCashier] = useState<any>(null);
+  const [pinTargetCashier, setPinTargetCashier] = useState(null);
   const [pinInput, setPinInput] = useState('');
   const [pinError, setPinError] = useState('');
   const [newCashierName, setNewCashierName] = useState('');
@@ -421,9 +421,9 @@ export default function App() {
   const [adminPinInput, setAdminPinInput] = useState('');
   const [adminPinError, setAdminPinError] = useState('');
 
-  const [toast, setToast] = useState<{ msg: string; type: string } | null>(null);
+  const [toast, setToast] = useState(null);
   const [firestorePermissionDenied, setFirestorePermissionDenied] = useState(false);
-  const showToast = (msg: string, type = 'success') => {
+  const showToast = (msg, type = 'success') => {
     setToast({ msg, type });
     setTimeout(() => setToast(null), 3200);
   };
@@ -440,7 +440,7 @@ export default function App() {
       } else {
         try {
           await signInAnonymously(auth);
-        } catch (err: any) {
+        } catch (err) {
           console.warn('Auth anónima no disponible o bloqueada:', err?.message || err);
           setAuthReady(true);
         }
@@ -461,7 +461,7 @@ export default function App() {
       storeCode.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '') || 'ALMACEN-KAREN';
     const baseRef = doc(db, 'artifacts', APP_ID, 'public', 'data', 'stores', cleanCode);
 
-    const handleSnapshotError = (label: string) => (err: any) => {
+    const handleSnapshotError = (label) => (err) => {
       const msg = String(err?.message || err || '');
       if (msg.toLowerCase().includes('permission') || err?.code === 'permission-denied') {
         setFirestorePermissionDenied(true);
@@ -488,7 +488,7 @@ export default function App() {
           }
         } else {
           const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-          list.sort((a: any, b: any) => (a.name || '').localeCompare(b.name || ''));
+          list.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
           setProducts(list);
         }
       },
@@ -500,7 +500,7 @@ export default function App() {
       (snap) => {
         setFirestorePermissionDenied(false);
         const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-        list.sort((a: any, b: any) => (b.timestamp || 0) - (a.timestamp || 0));
+        list.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
         setSales(list);
       },
       handleSnapshotError('ventas')
@@ -511,7 +511,7 @@ export default function App() {
       (snap) => {
         setFirestorePermissionDenied(false);
         const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-        list.sort((a: any, b: any) => (b.timestamp || 0) - (a.timestamp || 0));
+        list.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
         setExpenses(list);
       },
       handleSnapshotError('gastos')
@@ -522,7 +522,7 @@ export default function App() {
       (snap) => {
         setFirestorePermissionDenied(false);
         const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-        list.sort((a: any, b: any) => (a.name || '').localeCompare(b.name || ''));
+        list.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
         setCustomers(list);
       },
       handleSnapshotError('clientes')
@@ -565,7 +565,7 @@ export default function App() {
     return doc(db, 'artifacts', APP_ID, 'public', 'data', 'stores', cleanCode);
   };
 
-  const handleSelectCashier = (cashier: any) => {
+  const handleSelectCashier = (cashier) => {
     setPinError('');
     setPinInput('');
     if (cashier.pin) {
@@ -577,7 +577,7 @@ export default function App() {
     }
   };
 
-  const handleConfirmCashierPin = (e: React.FormEvent) => {
+  const handleConfirmCashierPin = (e) => {
     e.preventDefault();
     if (!pinTargetCashier) return;
     if (pinInput.trim() === String(pinTargetCashier.pin).trim()) {
@@ -592,7 +592,7 @@ export default function App() {
     }
   };
 
-  const handleCreateCashier = async (e: React.FormEvent) => {
+  const handleCreateCashier = async (e) => {
     e.preventDefault();
     if (!newCashierName.trim()) return;
     const newItem = {
@@ -615,7 +615,7 @@ export default function App() {
     showToast(`Cajero "${newItem.name}" agregado`);
   };
 
-  const handleDeleteCashier = async (id: string) => {
+  const handleDeleteCashier = async (id) => {
     if (cashiers.length <= 1) {
       showToast('Debe quedar al menos un cajero', 'error');
       return;
@@ -631,7 +631,7 @@ export default function App() {
     }
   };
 
-  const handleSaveStoreCode = (e: React.FormEvent) => {
+  const handleSaveStoreCode = (e) => {
     e.preventDefault();
     const cleaned = tempStoreCode.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
     if (!cleaned) return;
@@ -643,7 +643,7 @@ export default function App() {
     showToast(`Sincronizado con código: ${cleaned}`);
   };
 
-  const handleAdminUnlockSubmit = (e: React.FormEvent) => {
+  const handleAdminUnlockSubmit = (e) => {
     e.preventDefault();
     const masterPin = storeSettings.adminPin || '1234';
     if (adminPinInput === masterPin) {
@@ -967,12 +967,14 @@ export default function App() {
         {activeTab === 'products' && (
           <ProductsModule
             products={products}
+            setProducts={setProducts}
             isAdminUnlocked={isAdminUnlocked}
             roundStep={storeSettings.roundStep}
             roundThreshold={storeSettings.roundThreshold}
             storeName={storeSettings.name}
             db={db}
             user={user}
+            firestorePermissionDenied={firestorePermissionDenied}
             getStoreDocRef={getStoreDocRef}
             showToast={showToast}
             onRequestAdmin={() => setShowAdminPinModal(true)}
@@ -1323,29 +1325,32 @@ function POSModule({
   user,
   getStoreDocRef,
   showToast,
-}: any) {
+}) {
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('Todos');
 
-  const [scaleProduct, setScaleProduct] = useState<any>(null);
+  const [scaleProduct, setScaleProduct] = useState(null);
   const [scaleGrams, setScaleGrams] = useState('250');
   const [showVoiceModal, setShowVoiceModal] = useState(false);
   const [showScannerModal, setShowScannerModal] = useState(false);
   const [showTicketsModal, setShowTicketsModal] = useState(false);
-  const [printableTicketSale, setPrintableTicketSale] = useState<any>(null);
+  const [printableTicketSale, setPrintableTicketSale] = useState(null);
 
-  const [checkoutMode, setCheckoutMode] = useState<string | null>(null);
+  const [looseSaleModal, setLooseSaleModal] = useState(false);
+  const [looseSaleAmount, setLooseSaleAmount] = useState('');
+
+  const [checkoutMode, setCheckoutMode] = useState(null);
   const [paymentMethod, setPaymentMethod] = useState('Efectivo');
   const [cashReceived, setCashReceived] = useState('');
   const [mixedCash, setMixedCash] = useState('');
   const [mixedDigitalMethod, setMixedDigitalMethod] = useState('Mercado Pago / QR');
   const [selectedCustomerId, setSelectedCustomerId] = useState('');
 
-  const searchInputRef = useRef<HTMLInputElement>(null);
+  const searchInputRef = useRef(null);
 
   const filteredProducts = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return products.filter((p: any) => {
+    return products.filter((p) => {
       const matchCat = selectedCategory === 'Todos' || p.category === selectedCategory;
       const matchQuery =
         !q ||
@@ -1355,10 +1360,10 @@ function POSModule({
     });
   }, [products, search, selectedCategory]);
 
-  const handleSearchKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+  const handleSearchKeyDown = (e) => {
     if (e.key === 'Enter' && search.trim()) {
       const exact = products.find(
-        (p: any) => (p.code || '').trim().toLowerCase() === search.trim().toLowerCase()
+        (p) => (p.code || '').trim().toLowerCase() === search.trim().toLowerCase()
       );
       if (exact) {
         e.preventDefault();
@@ -1368,7 +1373,7 @@ function POSModule({
     }
   };
 
-  const handleProductClick = (product: any) => {
+  const handleProductClick = (product) => {
     if (product.isWeighed) {
       setScaleProduct(product);
       setScaleGrams('250');
@@ -1377,8 +1382,8 @@ function POSModule({
     }
   };
 
-  const addToCart = (product: any, qty = 1, customSubtotal: number | null = null) => {
-    setCart((prev: any[]) => {
+  const addToCart = (product, qty = 1, customSubtotal = null) => {
+    setCart((prev) => {
       const existingIndex = prev.findIndex(
         (item) => item.id === product.id && !product.isWeighed
       );
@@ -1409,7 +1414,7 @@ function POSModule({
     });
   };
 
-  const handleConfirmScale = (e: React.FormEvent) => {
+  const handleConfirmScale = (e) => {
     e.preventDefault();
     if (!scaleProduct) return;
     const grams = parseFloat(scaleGrams) || 0;
@@ -1420,8 +1425,8 @@ function POSModule({
     setScaleProduct(null);
   };
 
-  const addCustomLine = (label: string, amount: number) => {
-    setCart((prev: any[]) => [
+  const addCustomLine = (label, amount) => {
+    setCart((prev) => [
       ...prev,
       {
         cartItemId: 'custom-' + Date.now() + '-' + Math.random(),
@@ -1435,8 +1440,8 @@ function POSModule({
     ]);
   };
 
-  const updateCartQty = (cartItemId: string, delta: number) => {
-    setCart((prev: any[]) =>
+  const updateCartQty = (cartItemId, delta) => {
+    setCart((prev) =>
       prev
         .map((item) => {
           if (item.cartItemId !== cartItemId) return item;
@@ -1452,19 +1457,19 @@ function POSModule({
     );
   };
 
-  const removeCartItem = (cartItemId: string) => {
-    setCart((prev: any[]) => prev.filter((item) => item.cartItemId !== cartItemId));
+  const removeCartItem = (cartItemId) => {
+    setCart((prev) => prev.filter((item) => item.cartItemId !== cartItemId));
   };
 
   const cartTotal = useMemo(
-    () => cart.reduce((acc: number, item: any) => acc + Number(item.subtotal || 0), 0),
+    () => cart.reduce((acc, item) => acc + Number(item.subtotal || 0), 0),
     [cart]
   );
 
   const handleFinalizeSale = async () => {
     if (cart.length === 0) return;
 
-    let payments: any[] = [];
+    let payments = [];
     let customerName = '';
 
     if (checkoutMode === 'single') {
@@ -1476,7 +1481,7 @@ function POSModule({
       if (digitalPart > 0)
         payments.push({ method: mixedDigitalMethod, amount: digitalPart });
     } else if (checkoutMode === 'fiado') {
-      const cust = customers.find((c: any) => c.id === selectedCustomerId);
+      const cust = customers.find((c) => c.id === selectedCustomerId);
       if (!cust) {
         showToast('Seleccioná un cliente de la libreta', 'error');
         return;
@@ -1485,7 +1490,7 @@ function POSModule({
       payments = [{ method: 'Fiado', amount: cartTotal }];
     }
 
-    const saleRecord: any = {
+    const saleRecord = {
       timestamp: Date.now(),
       items: cart,
       total: cartTotal,
@@ -1502,7 +1507,7 @@ function POSModule({
         saleRecord.id = docRef.id;
 
         const batch = writeBatch(db);
-        cart.forEach((item: any) => {
+        cart.forEach((item) => {
           if (item.id) {
             const prodRef = doc(storeRef, 'products', item.id);
             batch.update(prodRef, { stock: increment(-Number(item.qty || 0)) });
@@ -1531,20 +1536,20 @@ function POSModule({
     }
   };
 
-  const buildWhatsAppTicketText = (sale: any) => {
+  const buildWhatsAppTicketText = (sale) => {
     const lines = [
       `*${storeName}*`,
       `Fecha: ${formatDateTime(sale.timestamp)}`,
       `Atendido por: ${sale.cashierName || 'Mostrador'}`,
       sale.customerName ? `Cliente: ${sale.customerName}` : '',
       '------------------------',
-      ...(sale.items || []).map((i: any) => {
+      ...(sale.items || []).map((i) => {
         const qtyLabel = i.isWeighed ? `${(i.qty * 1000).toFixed(0)}g` : `${i.qty}x`;
         return `${qtyLabel} ${i.name}: ${formatMoney(i.subtotal)}`;
       }),
       '------------------------',
       `*TOTAL: ${formatMoney(sale.total)}*`,
-      `Pago: ${(sale.payments || []).map((p: any) => `${p.method} (${formatMoney(p.amount)})`).join(' + ')}`,
+      `Pago: ${(sale.payments || []).map((p) => `${p.method} (${formatMoney(p.amount)})`).join(' + ')}`,
       '¡Gracias por su compra!',
     ].filter(Boolean);
     return encodeURIComponent(lines.join('\n'));
@@ -1607,9 +1612,8 @@ function POSModule({
           </button>
           <button
             onClick={() => {
-              const val = window.prompt('Monto de venta suelta ($):');
-              const num = parseFloat(val || '0');
-              if (num > 0) addCustomLine('Venta Suelta / Varios', num);
+              setLooseSaleAmount('');
+              setLooseSaleModal(true);
             }}
             className="py-2.5 px-3 rounded-2xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 font-bold text-xs flex items-center justify-center gap-1.5"
           >
@@ -1640,7 +1644,7 @@ function POSModule({
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3">
-          {filteredProducts.map((p: any) => {
+          {filteredProducts.map((p) => {
             const lowStock = Number(p.stock) <= Number(p.minStock || 0);
             return (
               <button
@@ -1720,7 +1724,7 @@ function POSModule({
             </div>
           ) : (
             <div className="flex-1 overflow-y-auto py-3 space-y-2.5">
-              {cart.map((item: any) => (
+              {cart.map((item) => (
                 <div
                   key={item.cartItemId}
                   className="p-3 rounded-2xl bg-slate-50 border border-slate-200/80 flex items-center justify-between gap-2"
@@ -1816,6 +1820,54 @@ function POSModule({
           </div>
         </div>
       </div>
+
+      {looseSaleModal && (
+        <div className="fixed inset-0 bg-slate-950/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              const num = parseFloat(looseSaleAmount || '0');
+              if (num > 0) {
+                addCustomLine('Venta Suelta / Varios', roundPrice(num, roundStep, roundThreshold));
+                setLooseSaleModal(false);
+                setLooseSaleAmount('');
+              }
+            }}
+            className="bg-white rounded-3xl max-w-sm w-full p-6 shadow-2xl space-y-4"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="font-extrabold text-lg">Venta Suelta</h3>
+              <button
+                type="button"
+                onClick={() => setLooseSaleModal(false)}
+                className="p-1.5 rounded-xl bg-slate-100"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-600 mb-1">
+                Monto de venta suelta ($):
+              </label>
+              <input
+                type="number"
+                autoFocus
+                required
+                value={looseSaleAmount}
+                onChange={(e) => setLooseSaleAmount(e.target.value)}
+                placeholder="0"
+                className="w-full px-4 py-3 rounded-2xl border border-slate-300 text-center text-2xl font-black"
+              />
+            </div>
+            <button
+              type="submit"
+              className="w-full py-3.5 rounded-2xl bg-emerald-600 text-white font-extrabold text-sm"
+            >
+              Sumar a la Cuenta
+            </button>
+          </form>
+        </div>
+      )}
 
       {scaleProduct && (
         <div className="fixed inset-0 bg-slate-950/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
@@ -2018,7 +2070,7 @@ function POSModule({
                       className="w-full px-3.5 py-3 rounded-xl border border-slate-300 text-sm font-bold"
                     >
                       <option value="">-- Elegir cliente --</option>
-                      {customers.map((c: any) => (
+                      {customers.map((c) => (
                         <option key={c.id} value={c.id}>
                           {c.name} (Saldo actual: {formatMoney(c.debt || 0)})
                         </option>
@@ -2043,7 +2095,7 @@ function POSModule({
         <VoiceOrderModal
           products={products}
           customers={customers}
-          onApplyOrder={(matchedItems: any[], detectedCustomerId: string | null) => {
+          onApplyOrder={(matchedItems, detectedCustomerId) => {
             matchedItems.forEach(({ product, qty }) => {
               if (product.isWeighed) {
                 addToCart(product, qty, qty * product.price);
@@ -2063,9 +2115,9 @@ function POSModule({
 
       {showScannerModal && (
         <BarcodeScannerModal
-          onRawDetected={(code: string) => {
+          onRawDetected={(code) => {
             const found = products.find(
-              (p: any) => (p.code || '').trim().toLowerCase() === code.trim().toLowerCase()
+              (p) => (p.code || '').trim().toLowerCase() === code.trim().toLowerCase()
             );
             if (found) {
               handleProductClick(found);
@@ -2076,9 +2128,9 @@ function POSModule({
             }
             setShowScannerModal(false);
           }}
-          onManualCode={(code: string) => {
+          onManualCode={(code) => {
             const found = products.find(
-              (p: any) => (p.code || '').trim().toLowerCase() === code.trim().toLowerCase()
+              (p) => (p.code || '').trim().toLowerCase() === code.trim().toLowerCase()
             );
             if (found) {
               handleProductClick(found);
@@ -2113,7 +2165,7 @@ function POSModule({
                   Aún no hay ventas registradas hoy.
                 </p>
               ) : (
-                todaySales.map((s: any) => (
+                todaySales.map((s) => (
                   <div
                     key={s.id}
                     className="p-3.5 rounded-2xl border border-slate-200 flex items-center justify-between gap-3"
@@ -2127,7 +2179,7 @@ function POSModule({
                       </div>
                       <div className="text-xs text-slate-500">
                         Cajero: <strong>{s.cashierName || 'Mostrador'}</strong> •{' '}
-                        {(s.payments || []).map((p: any) => p.method).join(' + ')}
+                        {(s.payments || []).map((p) => p.method).join(' + ')}
                         {s.customerName ? ` (${s.customerName})` : ''}
                       </div>
                     </div>
@@ -2179,7 +2231,7 @@ function POSModule({
               </div>
 
               <div className="space-y-1 border-b border-dashed border-slate-300 pb-2">
-                {(printableTicketSale.items || []).map((it: any, idx: number) => (
+                {(printableTicketSale.items || []).map((it, idx) => (
                   <div key={idx} className="flex justify-between gap-2">
                     <span className="truncate">
                       {it.isWeighed ? `${(it.qty * 1000).toFixed(0)}g` : `${it.qty}x`}{' '}
@@ -2199,7 +2251,7 @@ function POSModule({
               <div className="text-[11px] text-slate-600">
                 Forma de pago:{' '}
                 {(printableTicketSale.payments || [])
-                  .map((p: any) => `${p.method} (${formatMoney(p.amount)})`)
+                  .map((p) => `${p.method} (${formatMoney(p.amount)})`)
                   .join(' + ')}
               </div>
               <div className="text-center text-[10px] pt-2 text-slate-500">
@@ -2235,25 +2287,27 @@ function POSModule({
 // ============================================================================
 function ProductsModule({
   products,
+  setProducts,
   isAdminUnlocked,
   roundStep,
   roundThreshold,
   storeName,
   db,
   user,
+  firestorePermissionDenied,
   getStoreDocRef,
   showToast,
   onRequestAdmin,
-}: any) {
+}) {
   const [search, setSearch] = useState('');
   const [showFormModal, setShowFormModal] = useState(false);
-  const [editingProduct, setEditingProduct] = useState<any>(null);
+  const [editingProduct, setEditingProduct] = useState(null);
   const [showBulkModal, setShowBulkModal] = useState(false);
   const [bulkPercent, setBulkPercent] = useState('10');
   const [bulkCategory, setBulkCategory] = useState('Todos');
   const [showInvoiceImporter, setShowInvoiceImporter] = useState(false);
   const [showProductFormScanner, setShowProductFormScanner] = useState(false);
-  const [printLabelProduct, setPrintLabelProduct] = useState<any>(null);
+  const [printLabelProduct, setPrintLabelProduct] = useState(null);
 
   const [formState, setFormState] = useState({
     name: '',
@@ -2270,7 +2324,7 @@ function ProductsModule({
   const filteredProducts = useMemo(() => {
     const q = search.trim().toLowerCase();
     return products.filter(
-      (p: any) =>
+      (p) =>
         !q ||
         (p.name || '').toLowerCase().includes(q) ||
         (p.code || '').toLowerCase().includes(q) ||
@@ -2294,7 +2348,7 @@ function ProductsModule({
     setShowFormModal(true);
   };
 
-  const openEditProductModal = (prod: any) => {
+  const openEditProductModal = (prod) => {
     setEditingProduct(prod);
     setFormState({
       name: prod.name || '',
@@ -2310,7 +2364,7 @@ function ProductsModule({
     setShowFormModal(true);
   };
 
-  const handleSaveProduct = async (e: React.FormEvent) => {
+  const handleSaveProduct = async (e) => {
     e.preventDefault();
     if (!formState.name.trim()) return;
 
@@ -2343,7 +2397,7 @@ function ProductsModule({
     }
   };
 
-  const handleDeleteProduct = async (id: string) => {
+  const handleDeleteProduct = async (id) => {
     if (!db || !user) return;
     try {
       await deleteDoc(doc(getStoreDocRef(), 'products', id));
@@ -2353,7 +2407,7 @@ function ProductsModule({
     }
   };
 
-  const handleBulkPriceIncrease = async (e: React.FormEvent) => {
+  const handleBulkPriceIncrease = async (e) => {
     e.preventDefault();
     const pct = parseFloat(bulkPercent) || 0;
     if (pct === 0 || !db || !user) return;
@@ -2362,7 +2416,7 @@ function ProductsModule({
     const batch = writeBatch(db);
     let count = 0;
 
-    products.forEach((p: any) => {
+    products.forEach((p) => {
       if (bulkCategory === 'Todos' || p.category === bulkCategory) {
         const newCost = Math.round((Number(p.cost) || 0) * factor);
         const newPrice = roundPrice((Number(p.price) || 0) * factor, roundStep, roundThreshold);
@@ -2379,49 +2433,103 @@ function ProductsModule({
     showToast(`Precios actualizados en ${count} productos`);
   };
 
-  const handleBatchImport = async (importedItems: any[]) => {
-    if (!db || !user) return;
-    const storeRef = getStoreDocRef();
-    const batch = writeBatch(db);
+  const handleBatchImport = async (importedItems) => {
+    const validItems = (importedItems || []).filter((r) => (r.name || '').trim());
+    if (validItems.length === 0) {
+      showToast('Agregá al menos un producto con nombre antes de confirmar', 'error');
+      return;
+    }
 
-    importedItems.forEach((item) => {
-      const existing = products.find(
-        (p: any) => p.name.trim().toLowerCase() === item.name.trim().toLowerCase()
+    if (!db || !user || firestorePermissionDenied) {
+      setProducts((prev) => {
+        const updated = [...prev];
+        validItems.forEach((item) => {
+          const idx = updated.findIndex(
+            (p) => (p.name || '').trim().toLowerCase() === item.name.trim().toLowerCase()
+          );
+          if (idx >= 0) {
+            updated[idx] = {
+              ...updated[idx],
+              cost: Number(item.cost) || 0,
+              price: Number(item.price) || 0,
+              stock: (Number(updated[idx].stock) || 0) + (Number(item.qty) || 0),
+            };
+          } else {
+            updated.push({
+              id: 'local-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7),
+              name: item.name.trim(),
+              category: item.category || 'Almacén',
+              code: '',
+              cost: Number(item.cost) || 0,
+              price: Number(item.price) || 0,
+              stock: Number(item.qty) || 0,
+              minStock: 5,
+              isWeighed: false,
+              expiryDate: '',
+            });
+          }
+        });
+        return updated.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+      });
+      setShowInvoiceImporter(false);
+      showToast(`${validItems.length} producto(s) cargados (modo local)`);
+      return;
+    }
+
+    try {
+      const storeRef = getStoreDocRef();
+      const batch = writeBatch(db);
+
+      validItems.forEach((item) => {
+        const cleanName = item.name.trim();
+        const itemQty = Number(item.qty) || 0;
+        const itemCost = Number(item.cost) || 0;
+        const itemPrice = Number(item.price) || 0;
+
+        const existing = products.find(
+          (p) => (p.name || '').trim().toLowerCase() === cleanName.toLowerCase()
+        );
+        if (existing) {
+          batch.update(doc(storeRef, 'products', existing.id), {
+            cost: itemCost,
+            price: itemPrice,
+            stock: increment(itemQty),
+          });
+        } else {
+          const newRef = doc(collection(storeRef, 'products'));
+          batch.set(newRef, {
+            name: cleanName,
+            category: item.category || 'Almacén',
+            code: '',
+            cost: itemCost,
+            price: itemPrice,
+            stock: itemQty,
+            minStock: 5,
+            isWeighed: false,
+            expiryDate: '',
+          });
+        }
+      });
+
+      await batch.commit();
+      setShowInvoiceImporter(false);
+      showToast(`${validItems.length} producto(s) ingresados al stock`);
+    } catch (err) {
+      console.error('Error al importar boleta:', err);
+      showToast(
+        `No se pudo guardar en la nube: ${err?.message || 'revisá conexión o permisos'}`,
+        'error'
       );
-      if (existing) {
-        batch.update(doc(storeRef, 'products', existing.id), {
-          cost: item.cost,
-          price: item.price,
-          stock: increment(item.qty),
-        });
-      } else {
-        const newRef = doc(collection(storeRef, 'products'));
-        batch.set(newRef, {
-          name: item.name,
-          category: 'Almacén',
-          code: '',
-          cost: item.cost,
-          price: item.price,
-          stock: item.qty,
-          minStock: 5,
-          isWeighed: false,
-          expiryDate: '',
-        });
-      }
-    });
-
-    await batch.commit();
-    setShowInvoiceImporter(false);
-    showToast(`${importedItems.length} productos ingresados al stock`);
+    }
   };
 
   return (
     <div className="p-4 md:p-6 max-w-none w-full space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h2 className="text-2xl font-black text-slate-900">Productos y Stock</h2>
           <p className="text-xs text-slate-500">
-            {products.length} artículos cargados • Redondeo automático a ${roundStep}
+            {products.length} artículos en catálogo
           </p>
         </div>
 
@@ -2430,16 +2538,16 @@ function ProductsModule({
             onClick={() => setShowInvoiceImporter(true)}
             className="px-4 py-2.5 rounded-2xl bg-violet-600 hover:bg-violet-700 text-white font-bold text-xs flex items-center gap-1.5 shadow-sm"
           >
-            <Camera className="w-4 h-4" /> Importar Boleta IA
+            <Sparkles className="w-4 h-4" /> Importar Boleta IA
           </button>
 
           <button
             onClick={() =>
               isAdminUnlocked ? setShowBulkModal(true) : onRequestAdmin()
             }
-            className="px-4 py-2.5 rounded-2xl bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold text-xs flex items-center gap-1.5"
+            className="px-4 py-2.5 rounded-2xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs flex items-center gap-1.5 shadow-sm"
           >
-            <TrendingUp className="w-4 h-4" /> Aumento Masivo (%)
+            <TrendingUp className="w-4 h-4" /> Aumento %
           </button>
 
           <button
@@ -2451,14 +2559,14 @@ function ProductsModule({
         </div>
       </div>
 
-      <div className="relative max-w-md">
-        <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+      <div className="relative">
+        <Search className="w-5 h-5 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
         <input
           type="text"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          placeholder="Buscar por nombre, categoría o código..."
-          className="w-full pl-10 pr-4 py-2.5 rounded-2xl bg-white border border-slate-200 text-sm"
+          placeholder="Filtrar por nombre, categoría o código de barras..."
+          className="w-full pl-11 pr-4 py-3 rounded-2xl bg-white border border-slate-200 text-sm"
         />
       </div>
 
@@ -2466,72 +2574,93 @@ function ProductsModule({
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-extrabold uppercase text-slate-500">
+              <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
                 <th className="py-3.5 px-4">Producto</th>
-                <th className="py-3.5 px-4">Código</th>
+                <th className="py-3.5 px-4">Categoría</th>
                 {isAdminUnlocked && <th className="py-3.5 px-4">Costo</th>}
                 <th className="py-3.5 px-4">Precio Venta</th>
+                {isAdminUnlocked && <th className="py-3.5 px-4">Margen</th>}
                 <th className="py-3.5 px-4">Stock</th>
                 <th className="py-3.5 px-4 text-right">Acciones</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-sm">
-              {filteredProducts.map((p: any) => {
-                const low = Number(p.stock) <= Number(p.minStock || 0);
+              {filteredProducts.map((p) => {
+                const cost = Number(p.cost || 0);
+                const price = Number(p.price || 0);
+                const margin =
+                  cost > 0 ? Math.round(((price - cost) / cost) * 100) : 100;
+                const isLow = Number(p.stock) <= Number(p.minStock || 0);
+
                 return (
                   <tr key={p.id} className="hover:bg-slate-50/80">
                     <td className="py-3 px-4">
-                      <div className="font-bold text-slate-900">{p.name}</div>
-                      <div className="text-[11px] text-slate-400">{p.category}</div>
+                      <div className="font-bold text-slate-900">{String(p.name || '')}</div>
+                      {p.code && (
+                        <div className="text-[11px] font-mono text-slate-400">
+                          {String(p.code)}
+                        </div>
+                      )}
                     </td>
-                    <td className="py-3 px-4 font-mono text-xs text-slate-500">
-                      {p.code || '—'}
+                    <td className="py-3 px-4">
+                      <span className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 text-xs font-semibold">
+                        {String(p.category || 'Almacén')}
+                      </span>
                     </td>
                     {isAdminUnlocked && (
-                      <td className="py-3 px-4 text-slate-600 font-semibold">
-                        {formatMoney(p.cost)}
+                      <td className="py-3 px-4 font-semibold text-slate-600">
+                        {formatMoney(cost)}
                       </td>
                     )}
                     <td className="py-3 px-4 font-extrabold text-emerald-700">
-                      {formatMoney(p.price)}
-                      {p.isWeighed && <span className="text-xs font-normal">/kg</span>}
+                      {formatMoney(price)}
+                      {p.isWeighed && (
+                        <span className="text-[11px] font-normal text-slate-400">
+                          /kg
+                        </span>
+                      )}
                     </td>
+                    {isAdminUnlocked && (
+                      <td className="py-3 px-4">
+                        <span className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 font-bold text-xs">
+                          +{margin}%
+                        </span>
+                      </td>
+                    )}
                     <td className="py-3 px-4">
                       <span
-                        className={`px-2.5 py-1 rounded-full text-xs font-bold ${
-                          low
+                        className={`px-2.5 py-1 rounded-full text-xs font-extrabold ${
+                          isLow
                             ? 'bg-rose-100 text-rose-700'
-                            : 'bg-emerald-50 text-emerald-700'
+                            : 'bg-slate-100 text-slate-700'
                         }`}
                       >
-                        {p.isWeighed ? `${Number(p.stock).toFixed(2)} kg` : `${p.stock} u`}
+                        {p.isWeighed ? `${Number(p.stock || 0).toFixed(2)} kg` : `${Number(p.stock || 0)} u`}
                       </span>
                     </td>
                     <td className="py-3 px-4 text-right">
                       <div className="inline-flex items-center gap-1">
                         <button
                           onClick={() => setPrintLabelProduct(p)}
-                          title="Imprimir Etiqueta"
-                          className="p-2 rounded-xl text-slate-500 hover:bg-slate-100"
+                          className="p-2 rounded-xl text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+                          title="Imprimir Etiqueta Góndola"
                         >
                           <Printer className="w-4 h-4" />
                         </button>
                         <button
                           onClick={() => openEditProductModal(p)}
+                          className="p-2 rounded-xl text-slate-500 hover:bg-sky-50 hover:text-sky-600"
                           title="Editar"
-                          className="p-2 rounded-xl text-sky-600 hover:bg-sky-50"
                         >
                           <Edit3 className="w-4 h-4" />
                         </button>
-                        {isAdminUnlocked && (
-                          <button
-                            onClick={() => handleDeleteProduct(p.id)}
-                            title="Eliminar"
-                            className="p-2 rounded-xl text-rose-600 hover:bg-rose-50"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        )}
+                        <button
+                          onClick={() => handleDeleteProduct(p.id)}
+                          className="p-2 rounded-xl text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                          title="Eliminar"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
                       </div>
                     </td>
                   </tr>
@@ -2543,7 +2672,7 @@ function ProductsModule({
       </div>
 
       {showFormModal && (
-        <div className="fixed inset-0 bg-slate-950/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 bg-slate-950/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <div className="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between mb-4">
               <h3 className="font-extrabold text-lg">
@@ -2566,7 +2695,9 @@ function ProductsModule({
                   type="text"
                   required
                   value={formState.name}
-                  onChange={(e) => setFormState({ ...formState, name: e.target.value })}
+                  onChange={(e) =>
+                    setFormState({ ...formState, name: e.target.value })
+                  }
                   placeholder="Ej: Yerba Mate Taragüi 1kg"
                   className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold"
                 />
@@ -2582,10 +2713,12 @@ function ProductsModule({
                     onChange={(e) =>
                       setFormState({ ...formState, category: e.target.value })
                     }
-                    className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold"
                   >
                     {CATEGORIAS.map((c) => (
-                      <option key={c}>{c}</option>
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
                     ))}
                   </select>
                 </div>
@@ -2601,19 +2734,16 @@ function ProductsModule({
                       onChange={(e) =>
                         setFormState({ ...formState, code: e.target.value })
                       }
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') e.preventDefault();
-                      }}
-                      placeholder="Escaneá o escribí..."
-                      className="flex-1 min-w-0 px-3 py-2.5 rounded-xl border border-slate-300 text-sm font-mono"
+                      placeholder="Escanear o escribir"
+                      className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm font-mono"
                     />
                     <button
                       type="button"
                       onClick={() => setShowProductFormScanner(true)}
-                      className="px-3 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center gap-1 shrink-0"
+                      className="px-3 rounded-xl bg-slate-900 text-white hover:bg-slate-800 flex items-center justify-center shrink-0"
+                      title="Escanear con cámara"
                     >
                       <ScanBarcode className="w-4 h-4" />
-                      <span>Escanear</span>
                     </button>
                   </div>
                 </div>
@@ -2629,14 +2759,21 @@ function ProductsModule({
                     step="any"
                     value={formState.cost}
                     onChange={(e) => {
-                      const c = e.target.value;
-                      const suggested = c
-                        ? roundPrice(parseFloat(c) * 1.35, roundStep, roundThreshold)
-                        : formState.price;
+                      const newCost = e.target.value;
+                      const suggestedPrice =
+                        !editingProduct && Number(newCost) > 0
+                          ? String(
+                              roundPrice(
+                                Number(newCost) * 1.35,
+                                roundStep,
+                                roundThreshold
+                              )
+                            )
+                          : formState.price;
                       setFormState({
                         ...formState,
-                        cost: c,
-                        price: editingProduct ? formState.price : String(suggested),
+                        cost: newCost,
+                        price: suggestedPrice,
                       });
                     }}
                     placeholder="0"
@@ -2657,7 +2794,7 @@ function ProductsModule({
                       setFormState({ ...formState, price: e.target.value })
                     }
                     placeholder="0"
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-extrabold text-emerald-700"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-emerald-400 text-sm font-extrabold text-emerald-700"
                   />
                 </div>
               </div>
@@ -2681,7 +2818,7 @@ function ProductsModule({
 
                 <div>
                   <label className="block text-xs font-bold text-slate-600 mb-1">
-                    Alerta Stock Mínimo
+                    Stock Mínimo (Alerta)
                   </label>
                   <input
                     type="number"
@@ -2691,7 +2828,7 @@ function ProductsModule({
                       setFormState({ ...formState, minStock: e.target.value })
                     }
                     placeholder="5"
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-bold"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
                   />
                 </div>
               </div>
@@ -2706,7 +2843,7 @@ function ProductsModule({
                   className="w-4 h-4 accent-emerald-600"
                 />
                 <span className="text-xs font-bold text-slate-700">
-                  Se vende por peso / balanza (precio por Kg)
+                  Se vende por peso / balanza (Kg / gramos)
                 </span>
               </label>
 
@@ -2714,18 +2851,34 @@ function ProductsModule({
                 type="submit"
                 className="w-full py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-sm"
               >
-                {editingProduct ? 'Guardar Cambios' : 'Crear Producto'}
+                Guardar Producto
               </button>
             </form>
           </div>
         </div>
       )}
 
+      {showProductFormScanner && (
+        <BarcodeScannerModal
+          onRawDetected={(code) => {
+            setFormState((prev) => ({ ...prev, code }));
+            setShowProductFormScanner(false);
+            showToast(`Código capturado: ${code}`);
+          }}
+          onManualCode={(code) => {
+            setFormState((prev) => ({ ...prev, code }));
+            setShowProductFormScanner(false);
+            showToast(`Código capturado: ${code}`);
+          }}
+          onClose={() => setShowProductFormScanner(false)}
+        />
+      )}
+
       {showBulkModal && (
-        <div className="fixed inset-0 bg-slate-950/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 bg-slate-950/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <div className="bg-white rounded-3xl max-w-sm w-full p-6 shadow-2xl space-y-4">
             <div className="flex items-center justify-between">
-              <h3 className="font-extrabold text-lg">Aumento Masivo (%)</h3>
+              <h3 className="font-extrabold text-lg">Aumento Masivo %</h3>
               <button
                 onClick={() => setShowBulkModal(false)}
                 className="p-1.5 rounded-xl bg-slate-100"
@@ -2733,19 +2886,21 @@ function ProductsModule({
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <form onSubmit={handleBulkPriceIncrease} className="space-y-3">
+            <form onSubmit={handleBulkPriceIncrease} className="space-y-4">
               <div>
                 <label className="block text-xs font-bold text-slate-600 mb-1">
-                  Categoría a actualizar:
+                  Rubro / Categoría:
                 </label>
                 <select
                   value={bulkCategory}
                   onChange={(e) => setBulkCategory(e.target.value)}
-                  className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-bold"
                 >
                   <option value="Todos">Todos los productos</option>
                   {CATEGORIAS.map((c) => (
-                    <option key={c}>{c}</option>
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
                   ))}
                 </select>
               </div>
@@ -2755,6 +2910,7 @@ function ProductsModule({
                 </label>
                 <input
                   type="number"
+                  step="any"
                   value={bulkPercent}
                   onChange={(e) => setBulkPercent(e.target.value)}
                   className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-lg font-extrabold"
@@ -2762,7 +2918,7 @@ function ProductsModule({
               </div>
               <button
                 type="submit"
-                className="w-full py-3 rounded-2xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold text-sm"
+                className="w-full py-3 rounded-2xl bg-amber-500 text-slate-950 font-extrabold text-sm"
               >
                 Aplicar Aumento y Redondear
               </button>
@@ -2780,22 +2936,6 @@ function ProductsModule({
         />
       )}
 
-      {showProductFormScanner && (
-        <BarcodeScannerModal
-          onRawDetected={(scannedCode: string) => {
-            setFormState((prev) => ({ ...prev, code: scannedCode }));
-            setShowProductFormScanner(false);
-            showToast(`Código capturado: ${scannedCode}`);
-          }}
-          onManualCode={(scannedCode: string) => {
-            setFormState((prev) => ({ ...prev, code: scannedCode }));
-            setShowProductFormScanner(false);
-            showToast(`Código capturado: ${scannedCode}`);
-          }}
-          onClose={() => setShowProductFormScanner(false)}
-        />
-      )}
-
       {printLabelProduct && (
         <BarcodeLabelModal
           product={printLabelProduct}
@@ -2808,7 +2948,7 @@ function ProductsModule({
 }
 
 // ============================================================================
-// MÓDULO 3: CAJA, CIERRE DIARIO POR CAJERO, GASTOS Y FALTANTES
+// MÓDULO 3: CAJA DIARIA Y FALTANTES DE STOCK
 // ============================================================================
 function CashModule({
   todaySales,
@@ -2819,45 +2959,46 @@ function CashModule({
   user,
   getStoreDocRef,
   showToast,
-}: any) {
+}) {
   const [expenseDesc, setExpenseDesc] = useState('');
   const [expenseAmount, setExpenseAmount] = useState('');
 
   const totalSalesToday = useMemo(
-    () => todaySales.reduce((acc: number, s: any) => acc + Number(s.total || 0), 0),
+    () => todaySales.reduce((acc, s) => acc + Number(s.total || 0), 0),
     [todaySales]
   );
 
   const totalExpensesToday = useMemo(
-    () => todayExpenses.reduce((acc: number, e: any) => acc + Number(e.amount || 0), 0),
+    () => todayExpenses.reduce((acc, e) => acc + Number(e.amount || 0), 0),
     [todayExpenses]
   );
 
   const salesByMethod = useMemo(() => {
-    const map: Record<string, number> = {};
-    todaySales.forEach((s: any) => {
-      (s.payments || []).forEach((p: any) => {
-        map[p.method] = (map[p.method] || 0) + Number(p.amount || 0);
+    const map = {};
+    todaySales.forEach((s) => {
+      (s.payments || []).forEach((p) => {
+        const key = String(p.method || 'Otro');
+        map[key] = (map[key] || 0) + Number(p.amount || 0);
       });
     });
     return map;
   }, [todaySales]);
 
   const salesByCashier = useMemo(() => {
-    const map: Record<string, number> = {};
-    todaySales.forEach((s: any) => {
-      const name = s.cashierName || 'Mostrador';
-      map[name] = (map[name] || 0) + Number(s.total || 0);
+    const map = {};
+    todaySales.forEach((s) => {
+      const cName = String(s.cashierName || 'Mostrador');
+      map[cName] = (map[cName] || 0) + Number(s.total || 0);
     });
     return map;
   }, [todaySales]);
 
   const lowStockProducts = useMemo(
-    () => products.filter((p: any) => Number(p.stock) <= Number(p.minStock || 0)),
+    () => products.filter((p) => Number(p.stock) <= Number(p.minStock || 0)),
     [products]
   );
 
-  const handleAddExpense = async (e: React.FormEvent) => {
+  const handleAddExpense = async (e) => {
     e.preventDefault();
     const amount = parseFloat(expenseAmount) || 0;
     if (!expenseDesc.trim() || amount <= 0) return;
@@ -2865,251 +3006,17 @@ function CashModule({
     try {
       if (db && user) {
         await addDoc(collection(getStoreDocRef(), 'expenses'), {
+          timestamp: Date.now(),
           description: expenseDesc.trim(),
           amount,
           cashierName: activeCashier ? activeCashier.name : 'Mostrador',
-          timestamp: Date.now(),
         });
       }
       setExpenseDesc('');
       setExpenseAmount('');
-      showToast('Salida de caja registrada');
+      showToast('Gasto / salida registrada');
     } catch (err) {
       showToast('Error al registrar salida', 'error');
-    }
-  };
-
-  return (
-    <div className="p-4 md:p-6 max-w-none w-full space-y-6">
-      <div>
-        <h2 className="text-2xl font-black text-slate-900">Caja y Faltantes</h2>
-        <p className="text-xs text-slate-500">
-          Resumen en tiempo real del movimiento del día
-        </p>
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="bg-white border border-slate-200 rounded-3xl p-5 shadow-sm">
-          <div className="text-xs font-bold text-slate-500 uppercase">Ventas de Hoy</div>
-          <div className="text-3xl font-black text-emerald-700 mt-1">
-            {formatMoney(totalSalesToday)}
-          </div>
-          <div className="text-xs text-slate-400 mt-1">{todaySales.length} tickets</div>
-        </div>
-
-        <div className="bg-white border border-slate-200 rounded-3xl p-5 shadow-sm">
-          <div className="text-xs font-bold text-slate-500 uppercase">
-            Salidas / Pagos Proveedores
-          </div>
-          <div className="text-3xl font-black text-rose-600 mt-1">
-            {formatMoney(totalExpensesToday)}
-          </div>
-          <div className="text-xs text-slate-400 mt-1">
-            {todayExpenses.length} movimientos
-          </div>
-        </div>
-
-        <div className="bg-slate-900 text-white rounded-3xl p-5 shadow-sm">
-          <div className="text-xs font-bold text-slate-400 uppercase">
-            Efectivo Neto Estimado
-          </div>
-          <div className="text-3xl font-black text-emerald-400 mt-1">
-            {formatMoney((salesByMethod['Efectivo'] || 0) - totalExpensesToday)}
-          </div>
-          <div className="text-xs text-slate-400 mt-1">Efectivo cobrado menos salidas</div>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-        <div className="bg-white border border-slate-200 rounded-3xl p-5 shadow-sm">
-          <h3 className="font-extrabold text-base mb-3">Cobros por Medio de Pago</h3>
-          {Object.keys(salesByMethod).length === 0 ? (
-            <p className="text-xs text-slate-400">Sin cobros hoy.</p>
-          ) : (
-            <div className="space-y-2">
-              {Object.entries(salesByMethod).map(([method, amount]) => (
-                <div
-                  key={method}
-                  className="flex justify-between items-center p-3 rounded-2xl bg-slate-50"
-                >
-                  <span className="font-bold text-sm text-slate-700">{method}</span>
-                  <span className="font-extrabold text-sm text-slate-900">
-                    {formatMoney(amount)}
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-
-        <div className="bg-white border border-slate-200 rounded-3xl p-5 shadow-sm">
-          <h3 className="font-extrabold text-base mb-3">Ventas por Cajero / Turno</h3>
-          {Object.keys(salesByCashier).length === 0 ? (
-            <p className="text-xs text-slate-400">Sin turnos con ventas hoy.</p>
-          ) : (
-            <div className="space-y-2">
-              {Object.entries(salesByCashier).map(([cName, amount]) => (
-                <div
-                  key={cName}
-                  className="flex justify-between items-center p-3 rounded-2xl bg-sky-50/70"
-                >
-                  <span className="font-bold text-sm text-sky-900">{cName}</span>
-                  <span className="font-extrabold text-sm text-sky-950">
-                    {formatMoney(amount)}
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-        <div className="bg-white border border-slate-200 rounded-3xl p-5 shadow-sm space-y-4">
-          <h3 className="font-extrabold text-base">Registrar Salida de Caja / Gasto</h3>
-          <form onSubmit={handleAddExpense} className="flex flex-col sm:flex-row gap-2">
-            <input
-              type="text"
-              value={expenseDesc}
-              onChange={(e) => setExpenseDesc(e.target.value)}
-              placeholder="Ej: Pago panadero / Hielo"
-              className="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
-            />
-            <input
-              type="number"
-              value={expenseAmount}
-              onChange={(e) => setExpenseAmount(e.target.value)}
-              placeholder="$ Monto"
-              className="sm:w-32 px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-bold"
-            />
-            <button
-              type="submit"
-              className="px-4 py-2.5 rounded-xl bg-rose-600 text-white font-bold text-sm"
-            >
-              Anotar
-            </button>
-          </form>
-
-          <div className="space-y-2 max-h-48 overflow-y-auto">
-            {todayExpenses.map((e: any) => (
-              <div
-                key={e.id}
-                className="p-2.5 rounded-xl bg-rose-50/60 flex justify-between text-xs"
-              >
-                <span>
-                  <strong>{e.description}</strong> ({e.cashierName || 'Mostrador'})
-                </span>
-                <span className="font-extrabold text-rose-700">
-                  -{formatMoney(e.amount)}
-                </span>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        <div className="bg-white border border-slate-200 rounded-3xl p-5 shadow-sm">
-          <h3 className="font-extrabold text-base mb-3 flex items-center gap-2">
-            <AlertTriangle className="w-5 h-5 text-amber-500" />
-            <span>Faltantes / Stock Bajo ({lowStockProducts.length})</span>
-          </h3>
-          {lowStockProducts.length === 0 ? (
-            <p className="text-xs text-emerald-600 font-semibold">
-              ¡Todo el stock está por encima del mínimo!
-            </p>
-          ) : (
-            <div className="space-y-2 max-h-60 overflow-y-auto">
-              {lowStockProducts.map((p: any) => (
-                <div
-                  key={p.id}
-                  className="p-3 rounded-2xl bg-amber-50 border border-amber-200 flex justify-between items-center text-xs"
-                >
-                  <div>
-                    <div className="font-bold text-slate-900">{p.name}</div>
-                    <div className="text-slate-500">Mínimo: {p.minStock}</div>
-                  </div>
-                  <span className="px-2.5 py-1 rounded-full bg-rose-600 text-white font-extrabold">
-                    Quedan: {p.stock}
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-// ============================================================================
-// MÓDULO 4: CLIENTES Y LIBRETA DE FIADOS + WHATSAPP
-// ============================================================================
-function CustomersModule({
-  customers,
-  storeName,
-  activeCashier,
-  db,
-  user,
-  getStoreDocRef,
-  showToast,
-}: any) {
-  const [name, setName] = useState('');
-  const [phone, setPhone] = useState('');
-  const [payingCustomer, setPayingCustomer] = useState<any>(null);
-  const [payAmount, setPayAmount] = useState('');
-
-  const handleAddCustomer = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!name.trim()) return;
-    try {
-      if (db && user) {
-        await addDoc(collection(getStoreDocRef(), 'customers'), {
-          name: name.trim(),
-          phone: phone.trim(),
-          debt: 0,
-        });
-      }
-      setName('');
-      setPhone('');
-      showToast('Cliente agregado a la libreta');
-    } catch (err) {
-      showToast('Error al agregar cliente', 'error');
-    }
-  };
-
-  const handleRegisterDebtPayment = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!payingCustomer) return;
-    const amount = parseFloat(payAmount) || 0;
-    if (amount <= 0) return;
-
-    try {
-      if (db && user) {
-        const storeRef = getStoreDocRef();
-        await updateDoc(doc(storeRef, 'customers', payingCustomer.id), {
-          debt: increment(-amount),
-        });
-        await addDoc(collection(storeRef, 'sales'), {
-          timestamp: Date.now(),
-          items: [
-            {
-              name: `Entrega / Pago de Fiado (${payingCustomer.name})`,
-              qty: 1,
-              price: amount,
-              subtotal: amount,
-              isWeighed: false,
-            },
-          ],
-          total: amount,
-          payments: [{ method: 'Efectivo', amount }],
-          customerName: payingCustomer.name,
-          cashierName: activeCashier ? activeCashier.name : 'Mostrador',
-        });
-      }
-      setPayingCustomer(null);
-      setPayAmount('');
-      showToast(`Pago de ${formatMoney(amount)} registrado`);
-    } catch (err) {
-      showToast('Error al registrar pago', 'error');
     }
   };
 
@@ -3150,7 +3057,7 @@ function CustomersModule({
       </form>
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-        {customers.map((c: any) => {
+        {customers.map((c) => {
           const debt = Number(c.debt || 0);
           const cleanPhone = (c.phone || '').replace(/\D/g, '');
           const waMsg = encodeURIComponent(
@@ -3249,14 +3156,14 @@ function CustomersModule({
 // ============================================================================
 // COMPONENTES AUXILIARES: ESCÁNER DE BARRAS, ETIQUETAS, VOZ IA Y BOLETAS IA
 // ============================================================================
-function BarcodeScannerModal({ onRawDetected, onManualCode, onClose }: any) {
-  const videoRef = useRef<HTMLVideoElement>(null);
+function BarcodeScannerModal({ onRawDetected, onManualCode, onClose }) {
+  const videoRef = useRef(null);
   const [manualInput, setManualInput] = useState('');
   const [cameraError, setCameraError] = useState('');
 
   useEffect(() => {
-    let stream: MediaStream | null = null;
-    let intervalId: any = null;
+    let stream = null;
+    let intervalId = null;
     let active = true;
 
     const startCamera = async () => {
@@ -3275,7 +3182,7 @@ function BarcodeScannerModal({ onRawDetected, onManualCode, onClose }: any) {
         }
 
         if ('BarcodeDetector' in window) {
-          const detector = new (window as any).BarcodeDetector({
+          const detector = new window.BarcodeDetector({
             formats: ['ean_13', 'ean_8', 'code_128', 'upc_a', 'upc_e', 'qr_code'],
           });
           intervalId = setInterval(async () => {
@@ -3362,7 +3269,7 @@ function BarcodeScannerModal({ onRawDetected, onManualCode, onClose }: any) {
   );
 }
 
-function BarcodeLabelModal({ product, storeName, onClose }: any) {
+function BarcodeLabelModal({ product, storeName, onClose }) {
   return (
     <div className="fixed inset-0 bg-slate-950/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
       <div className="bg-white rounded-3xl max-w-xs w-full p-6 shadow-2xl space-y-4 text-center">
@@ -3400,12 +3307,12 @@ function BarcodeLabelModal({ product, storeName, onClose }: any) {
   );
 }
 
-function VoiceOrderModal({ products, customers, onApplyOrder, onClose }: any) {
+function VoiceOrderModal({ products, customers, onApplyOrder, onClose }) {
   const [transcript, setTranscript] = useState('');
   const [isListening, setIsListening] = useState(false);
   const [loadingAI, setLoadingAI] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
-  const recognitionRef = useRef<any>(null);
+  const recognitionRef = useRef(null);
 
   const [customGeminiKey] = useState(() => {
     if (GEMINI_API_KEY) return GEMINI_API_KEY;
@@ -3422,7 +3329,7 @@ function VoiceOrderModal({ products, customers, onApplyOrder, onClose }: any) {
     setErrorMsg('');
     const SpeechRec =
       typeof window !== 'undefined' &&
-      ((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition);
+      (window.SpeechRecognition || window.webkitSpeechRecognition);
 
     if (!SpeechRec) {
       setErrorMsg(
@@ -3441,9 +3348,9 @@ function VoiceOrderModal({ products, customers, onApplyOrder, onClose }: any) {
     rec.lang = 'es-AR';
     rec.continuous = false;
     rec.interimResults = true;
-    rec.onresult = (event: any) => {
+    rec.onresult = (event) => {
       const text = Array.from(event.results)
-        .map((r: any) => r[0].transcript)
+        .map((r) => r[0].transcript)
         .join('');
       setTranscript(text);
     };
@@ -3458,7 +3365,7 @@ function VoiceOrderModal({ products, customers, onApplyOrder, onClose }: any) {
     rec.start();
   };
 
-  const handleInterpretOrder = async (e: React.FormEvent) => {
+  const handleInterpretOrder = async (e) => {
     e.preventDefault();
     if (!transcript.trim()) return;
     setLoadingAI(true);
@@ -3467,9 +3374,9 @@ function VoiceOrderModal({ products, customers, onApplyOrder, onClose }: any) {
     try {
       if (activeApiKey) {
         const catalogSummary = products
-          .map((p: any) => `${p.id}: ${p.name} (${p.isWeighed ? 'por Kg' : 'unidad'})`)
+          .map((p) => `${p.id}: ${p.name} (${p.isWeighed ? 'por Kg' : 'unidad'})`)
           .join('\n');
-        const custSummary = customers.map((c: any) => `${c.id}: ${c.name}`).join('\n');
+        const custSummary = customers.map((c) => `${c.id}: ${c.name}`).join('\n');
 
         const prompt = `Sos el asistente de un almacén argentino. Interpretá este pedido: "${transcript}".
 Catálogo disponible:
@@ -3491,8 +3398,8 @@ Para productos por Kg convertí gramos o fracciones ("medio kilo"=0.5, "un cuart
         const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
         const parsed = JSON.parse(rawText);
         const matched = (parsed.items || [])
-          .map((it: any) => {
-            const p = products.find((prod: any) => prod.id === it.productId);
+          .map((it) => {
+            const p = products.find((prod) => prod.id === it.productId);
             return p ? { product: p, qty: Number(it.qty) || 1 } : null;
           })
           .filter(Boolean);
@@ -3504,13 +3411,13 @@ Para productos por Kg convertí gramos o fracciones ("medio kilo"=0.5, "un cuart
       }
 
       const lower = transcript.toLowerCase();
-      const matchedLocal: any[] = [];
-      products.forEach((p: any) => {
+      const matchedLocal = [];
+      products.forEach((p) => {
         const keywords = p.name
           .toLowerCase()
           .split(/\s+/)
-          .filter((w: string) => w.length > 3);
-        if (keywords.some((kw: string) => lower.includes(kw))) {
+          .filter((w) => w.length > 3);
+        if (keywords.some((kw) => lower.includes(kw))) {
           let qty = 1;
           if (p.isWeighed) {
             if (lower.includes('medio')) qty = 0.5;
@@ -3523,7 +3430,7 @@ Para productos por Kg convertí gramos o fracciones ("medio kilo"=0.5, "un cuart
         }
       });
 
-      const foundCust = customers.find((c: any) =>
+      const foundCust = customers.find((c) =>
         lower.includes(c.name.toLowerCase().split(' ')[0])
       );
 
@@ -3599,11 +3506,20 @@ Para productos por Kg convertí gramos o fracciones ("medio kilo"=0.5, "un cuart
   );
 }
 
-function InvoiceImporterModal({ roundStep, roundThreshold, onImport, onClose }: any) {
+function InvoiceImporterModal({ roundStep, roundThreshold, onImport, onClose }) {
   const [rows, setRows] = useState([
-    { name: 'Yerba Mate Playadito 1kg', qty: 10, cost: 2950, price: 3900 },
+    {
+      name: 'Yerba Mate Playadito 1kg',
+      packs: 1,
+      unitsPerPack: 10,
+      qty: 10,
+      packCost: 29500,
+      cost: 2950,
+      price: 3900,
+    },
   ]);
   const [loadingAI, setLoadingAI] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [statusMsg, setStatusMsg] = useState('');
   const [previewUrl, setPreviewUrl] = useState('');
   const [customGeminiKey, setCustomGeminiKey] = useState(() => {
@@ -3618,7 +3534,7 @@ function InvoiceImporterModal({ roundStep, roundThreshold, onImport, onClose }: 
 
   const activeApiKey = (customGeminiKey || GEMINI_API_KEY || '').trim();
 
-  const handleSaveApiKey = (e: React.FormEvent) => {
+  const handleSaveApiKey = (e) => {
     e.preventDefault();
     const trimmed = customGeminiKey.trim();
     try {
@@ -3632,7 +3548,7 @@ function InvoiceImporterModal({ roundStep, roundThreshold, onImport, onClose }: 
     );
   };
 
-  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleImageUpload = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
@@ -3648,10 +3564,10 @@ function InvoiceImporterModal({ roundStep, roundThreshold, onImport, onClose }: 
     }
 
     setLoadingAI(true);
-    setStatusMsg('Analizando boleta con Inteligencia Artificial...');
+    setStatusMsg('Analizando boleta y desglosando packs a unidades...');
 
     try {
-      const base64 = await new Promise<string>((resolve, reject) => {
+      const base64 = await new Promise((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = () => {
           const resultStr = String(reader.result || '');
@@ -3662,8 +3578,17 @@ function InvoiceImporterModal({ roundStep, roundThreshold, onImport, onClose }: 
         reader.readAsDataURL(file);
       });
 
-      const prompt = `Extraé los productos de esta factura/remito de proveedor. Respondé SOLO JSON válido:
-{"items":[{"name":"Nombre producto","qty":1,"unitCost":1000}]}`;
+      const prompt = `Sos experto en facturas mayoristas y remitos de almacenes/kioscos de Argentina.
+Extraé cada producto de esta boleta y DESGLOSÁ SIEMPRE por UNIDAD INDIVIDUAL (no por bulto/pack/caja).
+Reglas clave:
+1. Si la descripción indica un pack, caja, bulto, display o fardo (ej: "x12", "x 6", "pack 24", "caja x18", "10u", "x20 unid"), detectá cuántas unidades trae cada pack ("unitsPerPack"). Si se vende suelto por unidad, "unitsPerPack" es 1.
+2. En "name" poné el nombre limpio del producto individual (ej: si dice "GASEOSA COCA COLA 2.25L X 6", poné "Gaseosa Coca Cola 2.25L").
+3. "packs" es la cantidad de bultos/renglones facturados.
+4. "packCost" es el costo unitario de ESE renglón tal como figura en la boleta (antes de dividir por unidades del pack).
+5. "unitCost" es el costo de UNA SOLA UNIDAD (packCost / unitsPerPack).
+
+Respondé SOLO JSON válido:
+{"items":[{"name":"Producto individual","packs":1,"unitsPerPack":1,"packCost":1000,"unitCost":1000}]}`;
 
       const data = await callGeminiAPI(
         activeApiKey,
@@ -3680,28 +3605,79 @@ function InvoiceImporterModal({ roundStep, roundThreshold, onImport, onClose }: 
 
       const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
       const parsed = JSON.parse(rawText);
-      const extracted = (parsed.items || []).map((it: any) => {
-        const cost = Number(it.unitCost) || 0;
+      const extracted = (parsed.items || []).map((it) => {
+        const packs = Math.max(0.01, Number(it.packs) || 1);
+        const unitsPerPack = Math.max(1, Number(it.unitsPerPack) || 1);
+        const packCost = Number(it.packCost) || Number(it.unitCost) || 0;
+        const unitCost =
+          Number(it.unitCost) && unitsPerPack === 1
+            ? Number(it.unitCost)
+            : Math.round((packCost / unitsPerPack) * 100) / 100;
+        const totalUnits = Math.round(packs * unitsPerPack * 100) / 100;
+
         return {
           name: it.name || 'Producto',
-          qty: Number(it.qty) || 1,
-          cost,
-          price: roundPrice(cost * 1.35, roundStep, roundThreshold),
+          packs,
+          unitsPerPack,
+          qty: totalUnits,
+          packCost,
+          cost: unitCost,
+          price: roundPrice(unitCost * 1.35, roundStep, roundThreshold),
         };
       });
 
       if (extracted.length > 0) {
         setRows(extracted);
-        setStatusMsg(`Se detectaron ${extracted.length} productos. Revisá y confirmá.`);
+        setStatusMsg(
+          `Se detectaron ${extracted.length} producto(s) desglosados por unidad. Revisá y confirmá.`
+        );
       } else {
         setStatusMsg('No se encontraron renglones en la imagen. Agregalos abajo.');
       }
-    } catch (err: any) {
+    } catch (err) {
       setStatusMsg(
         `No se pudo leer con IA: ${err?.message || 'error desconocido'}. Podés cargar los renglones abajo.`
       );
     } finally {
       setLoadingAI(false);
+    }
+  };
+
+  const updatePackOrUnits = (idx, nextPacks, nextUnitsPerPack) => {
+    const copy = [...rows];
+    const row = copy[idx];
+    const safePacks = Math.max(0, Number(nextPacks) || 0);
+    const safeUnits = Math.max(1, Number(nextUnitsPerPack) || 1);
+    const basePackCost =
+      Number(row.packCost) > 0
+        ? Number(row.packCost)
+        : (Number(row.cost) || 0) * (Number(row.unitsPerPack) || 1);
+    const nextUnitCost = Math.round((basePackCost / safeUnits) * 100) / 100;
+    const nextTotalUnits = Math.round(safePacks * safeUnits * 100) / 100;
+
+    copy[idx] = {
+      ...row,
+      packs: safePacks,
+      unitsPerPack: safeUnits,
+      packCost: basePackCost,
+      qty: nextTotalUnits,
+      cost: nextUnitCost,
+      price: roundPrice(nextUnitCost * 1.35, roundStep, roundThreshold),
+    };
+    setRows(copy);
+  };
+
+  const handleConfirmClick = async () => {
+    const valid = rows.filter((r) => (r.name || '').trim());
+    if (valid.length === 0) {
+      setStatusMsg('Escribí el nombre de al menos un producto para guardar.');
+      return;
+    }
+    setSaving(true);
+    try {
+      await onImport(valid);
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -3737,7 +3713,18 @@ function InvoiceImporterModal({ roundStep, roundThreshold, onImport, onClose }: 
           <button
             type="button"
             onClick={() =>
-              setRows([...rows, { name: '', qty: 1, cost: 0, price: 0 }])
+              setRows([
+                ...rows,
+                {
+                  name: '',
+                  packs: 1,
+                  unitsPerPack: 1,
+                  qty: 1,
+                  packCost: 0,
+                  cost: 0,
+                  price: 0,
+                },
+              ])
             }
             className="px-3.5 py-2.5 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs"
           >
@@ -3791,7 +3778,7 @@ function InvoiceImporterModal({ roundStep, roundThreshold, onImport, onClose }: 
               <div className="text-[11px] text-slate-500">
                 {loadingAI
                   ? 'Procesando con IA...'
-                  : 'Verificá o completá los productos y precios abajo.'}
+                  : 'Podés ajustar "Unid. x Pack" si algún producto vino en caja o bulto.'}
               </div>
             </div>
           </div>
@@ -3807,7 +3794,7 @@ function InvoiceImporterModal({ roundStep, roundThreshold, onImport, onClose }: 
           {rows.map((r, idx) => (
             <div
               key={idx}
-              className="p-2.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2"
+              className="p-3 rounded-2xl bg-slate-50 border border-slate-200 space-y-2"
             >
               <div className="flex items-center gap-2">
                 <input
@@ -3818,7 +3805,7 @@ function InvoiceImporterModal({ roundStep, roundThreshold, onImport, onClose }: 
                     copy[idx] = { ...copy[idx], name: e.target.value };
                     setRows(copy);
                   }}
-                  placeholder="Nombre del producto"
+                  placeholder="Nombre del producto individual"
                   className="flex-1 min-w-0 px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold"
                 />
                 <button
@@ -3831,10 +3818,41 @@ function InvoiceImporterModal({ roundStep, roundThreshold, onImport, onClose }: 
                 </button>
               </div>
 
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
                 <div>
                   <span className="block text-[10px] font-bold text-slate-500 mb-0.5">
-                    Cantidad
+                    Bultos/Packs
+                  </span>
+                  <input
+                    type="number"
+                    step="any"
+                    value={r.packs ?? 1}
+                    onChange={(e) =>
+                      updatePackOrUnits(idx, e.target.value, r.unitsPerPack ?? 1)
+                    }
+                    className="w-full px-2.5 py-1.5 rounded-xl border border-slate-300 bg-white text-xs font-bold"
+                  />
+                </div>
+
+                <div>
+                  <span className="block text-[10px] font-bold text-violet-700 mb-0.5">
+                    Unid. x Pack
+                  </span>
+                  <input
+                    type="number"
+                    min="1"
+                    step="1"
+                    value={r.unitsPerPack ?? 1}
+                    onChange={(e) =>
+                      updatePackOrUnits(idx, r.packs ?? 1, e.target.value)
+                    }
+                    className="w-full px-2.5 py-1.5 rounded-xl border border-violet-300 bg-violet-50/40 text-xs font-extrabold text-violet-900"
+                  />
+                </div>
+
+                <div>
+                  <span className="block text-[10px] font-bold text-slate-500 mb-0.5">
+                    Total Unid.
                   </span>
                   <input
                     type="number"
@@ -3848,13 +3866,13 @@ function InvoiceImporterModal({ roundStep, roundThreshold, onImport, onClose }: 
                       };
                       setRows(copy);
                     }}
-                    className="w-full px-2.5 py-1.5 rounded-xl border border-slate-300 bg-white text-xs font-bold"
+                    className="w-full px-2.5 py-1.5 rounded-xl border border-slate-300 bg-white text-xs font-extrabold text-slate-900"
                   />
                 </div>
 
                 <div>
                   <span className="block text-[10px] font-bold text-slate-500 mb-0.5">
-                    Costo $
+                    Costo Unid. $
                   </span>
                   <input
                     type="number"
@@ -3866,17 +3884,18 @@ function InvoiceImporterModal({ roundStep, roundThreshold, onImport, onClose }: 
                       copy[idx] = {
                         ...copy[idx],
                         cost: c,
+                        packCost: c * (Number(copy[idx].unitsPerPack) || 1),
                         price: roundPrice(c * 1.35, roundStep, roundThreshold),
                       };
                       setRows(copy);
                     }}
-                    className="w-full px-2.5 py-1.5 rounded-xl border border-slate-300 bg-white text-xs"
+                    className="w-full px-2.5 py-1.5 rounded-xl border border-slate-300 bg-white text-xs font-bold"
                   />
                 </div>
 
                 <div>
-                  <span className="block text-[10px] font-bold text-slate-500 mb-0.5">
-                    Venta $
+                  <span className="block text-[10px] font-bold text-emerald-700 mb-0.5">
+                    Venta Unid. $
                   </span>
                   <input
                     type="number"
@@ -3890,7 +3909,7 @@ function InvoiceImporterModal({ roundStep, roundThreshold, onImport, onClose }: 
                       };
                       setRows(copy);
                     }}
-                    className="w-full px-2.5 py-1.5 rounded-xl border border-slate-300 bg-white text-xs font-extrabold text-emerald-700"
+                    className="w-full px-2.5 py-1.5 rounded-xl border border-emerald-300 bg-emerald-50/40 text-xs font-extrabold text-emerald-700"
                   />
                 </div>
               </div>
@@ -3900,11 +3919,11 @@ function InvoiceImporterModal({ roundStep, roundThreshold, onImport, onClose }: 
 
         <button
           type="button"
-          disabled={loadingAI || rows.length === 0}
-          onClick={() => onImport(rows.filter((r) => r.name.trim()))}
+          disabled={loadingAI || saving || rows.length === 0}
+          onClick={handleConfirmClick}
           className="w-full py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-extrabold text-sm"
         >
-          Confirmar e Ingresar al Stock
+          {saving ? 'Guardando en Stock...' : 'Confirmar e Ingresar al Stock'}
         </button>
       </div>
     </div>
