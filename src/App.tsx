@@ -2380,20 +2380,46 @@ function ProductsModule({
       expiryDate: formState.expiryDate || '',
     };
 
+    if (!db || !user || firestorePermissionDenied) {
+      if (editingProduct) {
+        setProducts((prev) =>
+          prev.map((p) => (p.id === editingProduct.id ? { ...p, ...payload } : p))
+        );
+      } else {
+        setProducts((prev) =>
+          [
+            ...prev,
+            {
+              id: 'local-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+              ...payload,
+            },
+          ].sort((a, b) => (a.name || '').localeCompare(b.name || ''))
+        );
+      }
+      setShowFormModal(false);
+      showToast(
+        editingProduct
+          ? 'Producto actualizado (modo local)'
+          : 'Producto creado (modo local)'
+      );
+      return;
+    }
+
     try {
-      if (db && user) {
-        const storeRef = getStoreDocRef();
-        if (editingProduct) {
-          await updateDoc(doc(storeRef, 'products', editingProduct.id), payload);
-        } else {
-          await addDoc(collection(storeRef, 'products'), payload);
-        }
+      const storeRef = getStoreDocRef();
+      if (editingProduct) {
+        await updateDoc(doc(storeRef, 'products', editingProduct.id), payload);
+      } else {
+        await addDoc(collection(storeRef, 'products'), payload);
       }
       setShowFormModal(false);
       showToast(editingProduct ? 'Producto actualizado' : 'Producto creado');
     } catch (err) {
       console.error(err);
-      showToast('Error al guardar producto', 'error');
+      showToast(
+        `Error al guardar producto: ${err?.message || 'revisá conexión'}`,
+        'error'
+      );
     }
   };
 
@@ -2576,7 +2602,95 @@ function ProductsModule({
         />
       </div>
 
-      <div className="bg-white border border-slate-200 rounded-3xl overflow-hidden shadow-sm">
+      {/* Vista en tarjetas para celular (sin scroll horizontal) */}
+      <div className="md:hidden space-y-3">
+        {filteredProducts.map((p) => {
+          const cost = Number(p.cost || 0);
+          const price = Number(p.price || 0);
+          const margin = cost > 0 ? Math.round(((price - cost) / cost) * 100) : 100;
+          const isLow = Number(p.stock) <= Number(p.minStock || 0);
+
+          return (
+            <div
+              key={p.id}
+              className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-3"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <span className="inline-block px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[10px] font-extrabold uppercase mb-1">
+                    {String(p.category || 'Almacén')}
+                  </span>
+                  <div className="font-extrabold text-slate-900 text-sm leading-snug">
+                    {String(p.name || '')}
+                  </div>
+                  {p.code && (
+                    <div className="text-[11px] font-mono text-slate-400 mt-0.5">
+                      {String(p.code)}
+                    </div>
+                  )}
+                </div>
+
+                <span
+                  className={`px-2.5 py-1 rounded-full text-xs font-extrabold shrink-0 ${
+                    isLow
+                      ? 'bg-rose-100 text-rose-700'
+                      : 'bg-slate-100 text-slate-700'
+                  }`}
+                >
+                  {p.isWeighed
+                    ? `${Number(p.stock || 0).toFixed(2)} kg`
+                    : `${Number(p.stock || 0)} u`}
+                </span>
+              </div>
+
+              <div className="flex items-center justify-between pt-2 border-t border-slate-100">
+                <div>
+                  <span className="text-lg font-black text-emerald-700">
+                    {formatMoney(price)}
+                  </span>
+                  {p.isWeighed && (
+                    <span className="text-xs text-slate-400 ml-0.5">/kg</span>
+                  )}
+                  {isAdminUnlocked && (
+                    <div className="text-[11px] text-slate-500">
+                      Costo: {formatMoney(cost)} (+{margin}%)
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => openEditProductModal(p)}
+                    className="px-3.5 py-2 rounded-xl bg-sky-600 text-white font-bold text-xs flex items-center gap-1.5 shadow-sm"
+                  >
+                    <Edit3 className="w-3.5 h-3.5" /> Editar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPrintLabelProduct(p)}
+                    className="p-2.5 rounded-xl bg-slate-100 text-slate-700"
+                    title="Imprimir Etiqueta"
+                  >
+                    <Printer className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteProduct(p.id)}
+                    className="p-2.5 rounded-xl bg-rose-50 text-rose-600"
+                    title="Eliminar"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Vista en tabla para PC / Tablet */}
+      <div className="hidden md:block bg-white border border-slate-200 rounded-3xl overflow-hidden shadow-sm">
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
