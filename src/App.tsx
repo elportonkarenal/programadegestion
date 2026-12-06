@@ -52,6 +52,12 @@ import {
   Cloud,
   ArrowUpRight,
   Settings,
+  Store,
+  BarChart3,
+  Award,
+  Percent,
+  Tag,
+  Layers,
 } from 'lucide-react';
 
 // ============================================================================
@@ -406,6 +412,19 @@ export default function App() {
     roundStep: 100,
     roundThreshold: 40,
     adminPin: '1234',
+    defaultMarkup: 35,
+    markupMode: 'general',
+    categoryMarkups: {
+      Almacén: 35,
+      Bebidas: 30,
+      Fiambrería: 45,
+      Panadería: 40,
+      Lácteos: 30,
+      Verdulería: 50,
+      Limpieza: 35,
+      Golosinas: 50,
+      Varios: 35,
+    },
   });
 
   const [activeTab, setActiveTab] = useState('pos');
@@ -868,6 +887,21 @@ export default function App() {
                 <div className="text-[11px] opacity-80">Agenda y WhatsApp</div>
               </div>
             </button>
+
+            <button
+              onClick={() => setActiveTab('business')}
+              className={`w-full flex items-center gap-3.5 px-4 py-3.5 rounded-2xl text-left transition-all ${
+                activeTab === 'business'
+                  ? 'bg-emerald-600 text-white shadow-lg shadow-emerald-950/50'
+                  : 'text-slate-300 hover:bg-slate-800/80'
+              }`}
+            >
+              <Store className="w-5 h-5 shrink-0" />
+              <div>
+                <div className="font-bold text-sm">Mi Negocio</div>
+                <div className="text-[11px] opacity-80">Aumentos, márgenes y ranking</div>
+              </div>
+            </button>
           </nav>
         </div>
 
@@ -985,6 +1019,9 @@ export default function App() {
             isAdminUnlocked={isAdminUnlocked}
             roundStep={storeSettings.roundStep}
             roundThreshold={storeSettings.roundThreshold}
+            defaultMarkup={storeSettings.defaultMarkup ?? 35}
+            markupMode={storeSettings.markupMode || 'general'}
+            categoryMarkups={storeSettings.categoryMarkups || {}}
             storeName={storeSettings.name}
             db={db}
             user={user}
@@ -1019,9 +1056,27 @@ export default function App() {
             showToast={showToast}
           />
         )}
+
+        {activeTab === 'business' && (
+          <BusinessModule
+            products={products}
+            setProducts={setProducts}
+            sales={sales}
+            expenses={expenses}
+            storeSettings={storeSettings}
+            setStoreSettings={setStoreSettings}
+            isAdminUnlocked={isAdminUnlocked}
+            onRequestAdmin={() => setShowAdminPinModal(true)}
+            db={db}
+            user={user}
+            firestorePermissionDenied={firestorePermissionDenied}
+            getStoreDocRef={getStoreDocRef}
+            showToast={showToast}
+          />
+        )}
       </main>
 
-      <nav className="md:hidden fixed bottom-0 inset-x-0 bg-slate-900 text-slate-300 border-t border-slate-800 grid grid-cols-4 py-2 z-30">
+      <nav className="md:hidden fixed bottom-0 inset-x-0 bg-slate-900 text-slate-300 border-t border-slate-800 grid grid-cols-5 py-2 z-30">
         <button
           onClick={() => setActiveTab('pos')}
           className={`flex flex-col items-center justify-center gap-1 py-1 ${
@@ -1029,7 +1084,7 @@ export default function App() {
           }`}
         >
           <ShoppingCart className="w-5 h-5" />
-          <span className="text-[11px]">Vender</span>
+          <span className="text-[10px]">Vender</span>
         </button>
 
         <button
@@ -1039,7 +1094,7 @@ export default function App() {
           }`}
         >
           <Package className="w-5 h-5" />
-          <span className="text-[11px]">Productos</span>
+          <span className="text-[10px]">Stock</span>
         </button>
 
         <button
@@ -1049,9 +1104,9 @@ export default function App() {
           }`}
         >
           <Wallet className="w-5 h-5" />
-          <span className="text-[11px]">Caja</span>
+          <span className="text-[10px]">Caja</span>
           {lowStockCount > 0 && (
-            <span className="absolute top-0.5 right-5 w-4 h-4 rounded-full bg-amber-500 text-slate-950 text-[10px] font-extrabold flex items-center justify-center">
+            <span className="absolute top-0.5 right-3 w-4 h-4 rounded-full bg-amber-500 text-slate-950 text-[10px] font-extrabold flex items-center justify-center">
               {lowStockCount}
             </span>
           )}
@@ -1064,7 +1119,17 @@ export default function App() {
           }`}
         >
           <Users className="w-5 h-5" />
-          <span className="text-[11px]">Fiados</span>
+          <span className="text-[10px]">Fiados</span>
+        </button>
+
+        <button
+          onClick={() => setActiveTab('business')}
+          className={`flex flex-col items-center justify-center gap-1 py-1 ${
+            activeTab === 'business' ? 'text-emerald-400 font-bold' : ''
+          }`}
+        >
+          <Store className="w-5 h-5" />
+          <span className="text-[10px]">Negocio</span>
         </button>
       </nav>
 
@@ -1439,6 +1504,92 @@ function POSModule({
     setScaleProduct(null);
   };
 
+  const calculateSmartLineSubtotal = (product, qty, unitPrice) => {
+    const cleanQty = Number(qty) || 0;
+    const baseUnit = Number(unitPrice) || 0;
+
+    // 1. Verificar si aplica Promoción / Oferta por cantidad (ej: 2 x $2500 o 3 x $5000)
+    const promoQty = Number(product?.promoQty || 0);
+    const promoPrice = Number(product?.promoPrice || 0);
+    if (promoQty >= 2 && promoPrice > 0 && cleanQty >= promoQty) {
+      const promoGroups = Math.floor(cleanQty / promoQty);
+      const remainderUnits = cleanQty % promoQty;
+      // Si el resto alcanza para mayorista, aplicar mayorista al resto; si no, precio unitario/oferta
+      const wholesaleMin = Number(product?.wholesaleMinQty || 0);
+      const wholesaleUnit = Number(product?.wholesalePrice || 0);
+      const remainderUnitPrice =
+        wholesaleMin >= 2 && wholesaleUnit > 0 && remainderUnits >= wholesaleMin
+          ? wholesaleUnit
+          : baseUnit;
+      return roundPrice(
+        promoGroups * promoPrice + remainderUnits * remainderUnitPrice,
+        roundStep,
+        roundThreshold
+      );
+    }
+
+    // 2. Verificar si aplica Precio Mayorista / Pack por cantidad mínima
+    const wholesaleMin = Number(product?.wholesaleMinQty || 0);
+    const wholesaleUnit = Number(product?.wholesalePrice || 0);
+    if (wholesaleMin >= 2 && wholesaleUnit > 0 && cleanQty >= wholesaleMin) {
+      return roundPrice(cleanQty * wholesaleUnit, roundStep, roundThreshold);
+    }
+
+    return roundPrice(cleanQty * baseUnit, roundStep, roundThreshold);
+  };
+
+  const addToCartWithTier = (product, qty = 1) => {
+    const unitPrice = Number(product.price || 0);
+    setCart((prev) => {
+      const existingIndex = prev.findIndex(
+        (item) => item.id === product.id && !product.isWeighed
+      );
+      if (existingIndex >= 0) {
+        const updated = [...prev];
+        const nextQty = updated[existingIndex].qty + qty;
+        const nextSubtotal = calculateSmartLineSubtotal(product, nextQty, unitPrice);
+        const appliedTier = getAppliedTierLabel(product, nextQty);
+        updated[existingIndex] = {
+          ...updated[existingIndex],
+          qty: nextQty,
+          subtotal: nextSubtotal,
+          appliedTier,
+        };
+        return updated;
+      }
+      const sub = calculateSmartLineSubtotal(product, qty, unitPrice);
+      const appliedTier = getAppliedTierLabel(product, qty);
+      return [
+        ...prev,
+        {
+          cartItemId: product.id + '-' + Date.now() + '-' + Math.random(),
+          id: product.id,
+          name: product.name,
+          price: unitPrice,
+          isWeighed: false,
+          qty,
+          subtotal: sub,
+          appliedTier,
+        },
+      ];
+    });
+  };
+
+  const getAppliedTierLabel = (product, qty) => {
+    const cleanQty = Number(qty) || 0;
+    const promoQty = Number(product?.promoQty || 0);
+    const promoPrice = Number(product?.promoPrice || 0);
+    if (promoQty >= 2 && promoPrice > 0 && cleanQty >= promoQty) {
+      return product.promoLabel?.trim() || `Oferta ${promoQty}x${formatMoney(promoPrice)}`;
+    }
+    const wholesaleMin = Number(product?.wholesaleMinQty || 0);
+    const wholesaleUnit = Number(product?.wholesalePrice || 0);
+    if (wholesaleMin >= 2 && wholesaleUnit > 0 && cleanQty >= wholesaleMin) {
+      return `Mayorista (${formatMoney(wholesaleUnit)} c/u)`;
+    }
+    return '';
+  };
+
   const addCustomLine = (label, amount) => {
     setCart((prev) => [
       ...prev,
@@ -1461,6 +1612,15 @@ function POSModule({
           if (item.cartItemId !== cartItemId) return item;
           const nextQty = item.qty + delta;
           if (nextQty <= 0) return null;
+          const matchedProd = products.find((p) => p.id === item.id);
+          if (matchedProd && !item.isWeighed) {
+            return {
+              ...item,
+              qty: nextQty,
+              subtotal: calculateSmartLineSubtotal(matchedProd, nextQty, item.price),
+              appliedTier: getAppliedTierLabel(matchedProd, nextQty),
+            };
+          }
           return {
             ...item,
             qty: nextQty,
@@ -1660,19 +1820,38 @@ function POSModule({
         <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3">
           {filteredProducts.map((p) => {
             const lowStock = Number(p.stock) <= Number(p.minStock || 0);
+            const hasWholesale =
+              !p.isWeighed &&
+              Number(p.wholesaleMinQty || 0) >= 2 &&
+              Number(p.wholesalePrice || 0) > 0;
+            const hasPromo =
+              !p.isWeighed &&
+              Number(p.promoQty || 0) >= 2 &&
+              Number(p.promoPrice || 0) > 0;
+
             return (
-              <button
+              <div
                 key={p.id}
-                onClick={() => handleProductClick(p)}
-                className="bg-white hover:border-emerald-500 border border-slate-200 rounded-2xl p-3.5 text-left transition shadow-sm flex flex-col justify-between group"
+                onClick={() =>
+                  p.isWeighed ? handleProductClick(p) : addToCartWithTier(p, 1)
+                }
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    p.isWeighed ? handleProductClick(p) : addToCartWithTier(p, 1);
+                  }
+                }}
+                className="bg-white hover:border-emerald-500 border border-slate-200 rounded-2xl p-3.5 text-left transition shadow-sm flex flex-col justify-between group cursor-pointer"
               >
                 <div>
                   <div className="flex items-center justify-between gap-1 mb-1.5">
-                    <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+                    <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 truncate">
                       {p.category}
                     </span>
                     <span
-                      className={`text-[11px] font-bold px-1.5 py-0.5 rounded-md ${
+                      className={`text-[11px] font-bold px-1.5 py-0.5 rounded-md shrink-0 ${
                         lowStock
                           ? 'bg-rose-100 text-rose-700'
                           : 'bg-slate-100 text-slate-600'
@@ -1681,29 +1860,89 @@ function POSModule({
                       {p.isWeighed ? `${Number(p.stock).toFixed(1)}kg` : `${p.stock}u`}
                     </span>
                   </div>
+
+                  {(hasPromo || hasWholesale) && (
+                    <div className="flex flex-wrap gap-1 mb-1.5">
+                      {hasPromo && (
+                        <span className="px-1.5 py-0.5 rounded-md bg-rose-100 text-rose-700 text-[10px] font-extrabold flex items-center gap-0.5">
+                          <Tag className="w-2.5 h-2.5" />
+                          {p.promoLabel?.trim() ||
+                            `${p.promoQty}x ${formatMoney(p.promoPrice)}`}
+                        </span>
+                      )}
+                      {hasWholesale && (
+                        <span className="px-1.5 py-0.5 rounded-md bg-sky-100 text-sky-800 text-[10px] font-extrabold flex items-center gap-0.5">
+                          <Layers className="w-2.5 h-2.5" />
+                          Pack x{p.wholesaleMinQty}: {formatMoney(p.wholesalePrice)} c/u
+                        </span>
+                      )}
+                    </div>
+                  )}
+
                   <div className="font-bold text-slate-900 text-sm line-clamp-2 leading-snug mb-2">
                     {p.name}
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100">
-                  <div className="min-w-0">
-                    <span className="text-lg font-extrabold text-emerald-700">
-                      {formatMoney(p.price)}
-                    </span>
-                    {p.isWeighed && (
-                      <span className="text-[11px] text-slate-400 ml-0.5">/kg</span>
-                    )}
+                <div className="space-y-1.5 pt-2 border-t border-slate-100">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <span className="text-lg font-extrabold text-emerald-700">
+                        {formatMoney(p.price)}
+                      </span>
+                      {p.isWeighed && (
+                        <span className="text-[11px] text-slate-400 ml-0.5">/kg</span>
+                      )}
+                    </div>
+                    <div className="w-8 h-8 shrink-0 rounded-xl bg-emerald-50 group-hover:bg-emerald-600 group-hover:text-white text-emerald-700 flex items-center justify-center transition">
+                      {p.isWeighed ? (
+                        <Scale className="w-4 h-4" />
+                      ) : (
+                        <Plus className="w-4 h-4" />
+                      )}
+                    </div>
                   </div>
-                  <div className="w-8 h-8 shrink-0 rounded-xl bg-emerald-50 group-hover:bg-emerald-600 group-hover:text-white text-emerald-700 flex items-center justify-center transition">
-                    {p.isWeighed ? (
-                      <Scale className="w-4 h-4" />
-                    ) : (
-                      <Plus className="w-4 h-4" />
-                    )}
-                  </div>
+
+                  {(hasPromo || hasWholesale) && (
+                    <div className="flex gap-1 pt-0.5">
+                      {hasPromo && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            addToCartWithTier(p, Number(p.promoQty));
+                            showToast(
+                              `Oferta agregada: ${p.promoQty}x ${p.name}`
+                            );
+                          }}
+                          className="flex-1 py-1 px-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[10px] font-extrabold text-center truncate"
+                        >
+                          +{p.promoQty} Oferta ({formatMoney(p.promoPrice)})
+                        </button>
+                      )}
+                      {hasWholesale && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            addToCartWithTier(p, Number(p.wholesaleMinQty));
+                            showToast(
+                              `Pack x${p.wholesaleMinQty} agregado: ${p.name}`
+                            );
+                          }}
+                          className="flex-1 py-1 px-2 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-[10px] font-extrabold text-center truncate"
+                        >
+                          +Pack x{p.wholesaleMinQty} (
+                          {formatMoney(
+                            Number(p.wholesaleMinQty) * Number(p.wholesalePrice)
+                          )}
+                          )
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </div>
-              </button>
+              </div>
             );
           })}
         </div>
@@ -1752,6 +1991,11 @@ function POSModule({
                         ? `${(item.qty * 1000).toFixed(0)} gr × ${formatMoney(item.price)}/kg`
                         : `${item.qty} u × ${formatMoney(item.price)}`}
                     </div>
+                    {item.appliedTier && (
+                      <span className="inline-block mt-0.5 px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-extrabold">
+                        {item.appliedTier}
+                      </span>
+                    )}
                   </div>
 
                   {!item.isWeighed && item.id && (
@@ -2305,6 +2549,9 @@ function ProductsModule({
   isAdminUnlocked,
   roundStep,
   roundThreshold,
+  defaultMarkup = 35,
+  markupMode = 'general',
+  categoryMarkups = {},
   storeName,
   db,
   user,
@@ -2329,11 +2576,23 @@ function ProductsModule({
     code: '',
     cost: '',
     price: '',
+    wholesaleMinQty: '',
+    wholesalePrice: '',
+    promoLabel: '',
+    promoQty: '',
+    promoPrice: '',
     stock: '',
     minStock: '5',
     isWeighed: false,
     expiryDate: '',
   });
+
+  const getMarkupForCategory = (cat) => {
+    if (markupMode === 'category' && categoryMarkups && categoryMarkups[cat] !== undefined) {
+      return Number(categoryMarkups[cat]) || 0;
+    }
+    return Number(defaultMarkup) || 35;
+  };
 
   const filteredProducts = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -2354,6 +2613,11 @@ function ProductsModule({
       code: '',
       cost: '',
       price: '',
+      wholesaleMinQty: '',
+      wholesalePrice: '',
+      promoLabel: '',
+      promoQty: '',
+      promoPrice: '',
       stock: '',
       minStock: '5',
       isWeighed: false,
@@ -2370,6 +2634,11 @@ function ProductsModule({
       code: prod.code || '',
       cost: String(prod.cost ?? ''),
       price: String(prod.price ?? ''),
+      wholesaleMinQty: prod.wholesaleMinQty ? String(prod.wholesaleMinQty) : '',
+      wholesalePrice: prod.wholesalePrice ? String(prod.wholesalePrice) : '',
+      promoLabel: prod.promoLabel || '',
+      promoQty: prod.promoQty ? String(prod.promoQty) : '',
+      promoPrice: prod.promoPrice ? String(prod.promoPrice) : '',
       stock: String(prod.stock ?? ''),
       minStock: String(prod.minStock ?? '5'),
       isWeighed: !!prod.isWeighed,
@@ -2388,6 +2657,11 @@ function ProductsModule({
       code: formState.code.trim(),
       cost: parseFloat(formState.cost) || 0,
       price: parseFloat(formState.price) || 0,
+      wholesaleMinQty: parseInt(formState.wholesaleMinQty, 10) || 0,
+      wholesalePrice: parseFloat(formState.wholesalePrice) || 0,
+      promoLabel: formState.promoLabel.trim(),
+      promoQty: parseInt(formState.promoQty, 10) || 0,
+      promoPrice: parseFloat(formState.promoPrice) || 0,
       stock: parseFloat(formState.stock) || 0,
       minStock: parseFloat(formState.minStock) || 0,
       isWeighed: !!formState.isWeighed,
@@ -2670,6 +2944,10 @@ function ProductsModule({
           const price = Number(p.price || 0);
           const margin = cost > 0 ? Math.round(((price - cost) / cost) * 100) : 100;
           const isLow = Number(p.stock) <= Number(p.minStock || 0);
+          const hasWholesale =
+            Number(p.wholesaleMinQty || 0) >= 2 && Number(p.wholesalePrice || 0) > 0;
+          const hasPromo =
+            Number(p.promoQty || 0) >= 2 && Number(p.promoPrice || 0) > 0;
 
           return (
             <div
@@ -2687,6 +2965,20 @@ function ProductsModule({
                   {p.code && (
                     <div className="text-[11px] font-mono text-slate-400 mt-0.5">
                       {String(p.code)}
+                    </div>
+                  )}
+                  {(hasWholesale || hasPromo) && (
+                    <div className="flex flex-wrap gap-1.5 mt-1.5">
+                      {hasWholesale && (
+                        <span className="px-2 py-0.5 rounded-md bg-sky-50 border border-sky-200 text-sky-800 text-[10px] font-extrabold">
+                          Mayorista x{p.wholesaleMinQty}: {formatMoney(p.wholesalePrice)} c/u
+                        </span>
+                      )}
+                      {hasPromo && (
+                        <span className="px-2 py-0.5 rounded-md bg-rose-50 border border-rose-200 text-rose-700 text-[10px] font-extrabold">
+                          {p.promoLabel || `Oferta ${p.promoQty}x ${formatMoney(p.promoPrice)}`}
+                        </span>
+                      )}
                     </div>
                   )}
                 </div>
@@ -2772,6 +3064,11 @@ function ProductsModule({
                 const margin =
                   cost > 0 ? Math.round(((price - cost) / cost) * 100) : 100;
                 const isLow = Number(p.stock) <= Number(p.minStock || 0);
+                const hasWholesale =
+                  Number(p.wholesaleMinQty || 0) >= 2 &&
+                  Number(p.wholesalePrice || 0) > 0;
+                const hasPromo =
+                  Number(p.promoQty || 0) >= 2 && Number(p.promoPrice || 0) > 0;
 
                 return (
                   <tr key={p.id} className="hover:bg-slate-50/80">
@@ -2780,6 +3077,21 @@ function ProductsModule({
                       {p.code && (
                         <div className="text-[11px] font-mono text-slate-400">
                           {String(p.code)}
+                        </div>
+                      )}
+                      {(hasWholesale || hasPromo) && (
+                        <div className="flex flex-wrap gap-1.5 mt-1">
+                          {hasWholesale && (
+                            <span className="px-2 py-0.5 rounded-md bg-sky-50 border border-sky-200 text-sky-800 text-[10px] font-extrabold">
+                              Pack x{p.wholesaleMinQty}: {formatMoney(p.wholesalePrice)} c/u
+                            </span>
+                          )}
+                          {hasPromo && (
+                            <span className="px-2 py-0.5 rounded-md bg-rose-50 border border-rose-200 text-rose-700 text-[10px] font-extrabold">
+                              {p.promoLabel ||
+                                `Oferta ${p.promoQty}x ${formatMoney(p.promoPrice)}`}
+                            </span>
+                          )}
                         </div>
                       )}
                     </td>
@@ -2891,14 +3203,30 @@ function ProductsModule({
                   </label>
                   <select
                     value={formState.category}
-                    onChange={(e) =>
-                      setFormState({ ...formState, category: e.target.value })
-                    }
+                    onChange={(e) => {
+                      const nextCat = e.target.value;
+                      const factor = 1 + getMarkupForCategory(nextCat) / 100;
+                      const suggestedPrice =
+                        !editingProduct && Number(formState.cost) > 0
+                          ? String(
+                              roundPrice(
+                                Number(formState.cost) * factor,
+                                roundStep,
+                                roundThreshold
+                              )
+                            )
+                          : formState.price;
+                      setFormState({
+                        ...formState,
+                        category: nextCat,
+                        price: suggestedPrice,
+                      });
+                    }}
                     className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold"
                   >
                     {CATEGORIAS.map((c) => (
                       <option key={c} value={c}>
-                        {c}
+                        {c} ({getMarkupForCategory(c)}%)
                       </option>
                     ))}
                   </select>
@@ -2906,29 +3234,145 @@ function ProductsModule({
 
                 <div>
                   <label className="block text-xs font-bold text-slate-600 mb-1">
-                    Código de Barras
+                    Precio Venta Unitario ($) *
                   </label>
-                  <div className="flex gap-1.5">
-                    <input
-                      type="text"
-                      value={formState.code}
-                      onChange={(e) =>
-                        setFormState({ ...formState, code: e.target.value })
-                      }
-                      placeholder="Escanear o escribir"
-                      className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm font-mono"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowProductFormScanner(true)}
-                      className="px-3 rounded-xl bg-slate-900 text-white hover:bg-slate-800 flex items-center justify-center shrink-0"
-                      title="Escanear con cámara"
-                    >
-                      <ScanBarcode className="w-4 h-4" />
-                    </button>
-                  </div>
+                  <input
+                    type="number"
+                    step="any"
+                    required
+                    value={formState.price}
+                    onChange={(e) =>
+                      setFormState({ ...formState, price: e.target.value })
+                    }
+                    placeholder="0"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-emerald-400 text-sm font-extrabold text-emerald-700"
+                  />
                 </div>
               </div>
+
+              {/* Bloque opcional: Precio Mayorista / Por Pack */}
+              {!formState.isWeighed && (
+                <div className="p-3.5 rounded-2xl bg-sky-50/70 border border-sky-200 space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-extrabold text-sky-900 flex items-center gap-1.5">
+                      <Layers className="w-3.5 h-3.5 text-sky-600" />
+                      Precio Mayorista / Por Pack (Opcional)
+                    </span>
+                    {Number(formState.wholesaleMinQty) >= 2 &&
+                      Number(formState.wholesalePrice) > 0 && (
+                        <span className="text-[11px] font-extrabold text-sky-700">
+                          Pack ={' '}
+                          {formatMoney(
+                            Number(formState.wholesaleMinQty) *
+                              Number(formState.wholesalePrice)
+                          )}
+                        </span>
+                      )}
+                  </div>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                        Desde cuántas unid. (Pack):
+                      </label>
+                      <input
+                        type="number"
+                        min="2"
+                        value={formState.wholesaleMinQty}
+                        onChange={(e) =>
+                          setFormState({
+                            ...formState,
+                            wholesaleMinQty: e.target.value,
+                          })
+                        }
+                        placeholder="Ej: 6 o 12"
+                        className="w-full px-3 py-2 rounded-xl border border-sky-300 bg-white text-xs font-bold"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                        Precio c/u en pack ($):
+                      </label>
+                      <input
+                        type="number"
+                        step="any"
+                        value={formState.wholesalePrice}
+                        onChange={(e) =>
+                          setFormState({
+                            ...formState,
+                            wholesalePrice: e.target.value,
+                          })
+                        }
+                        placeholder="Ej: 2800"
+                        className="w-full px-3 py-2 rounded-xl border border-sky-300 bg-white text-xs font-extrabold text-sky-800"
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Bloque opcional: Promoción / Oferta */}
+              {!formState.isWeighed && (
+                <div className="p-3.5 rounded-2xl bg-rose-50/70 border border-rose-200 space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-extrabold text-rose-900 flex items-center gap-1.5">
+                      <Tag className="w-3.5 h-3.5 text-rose-600" />
+                      Promoción / Oferta Especial (Opcional)
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2">
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                        Cant. Promo:
+                      </label>
+                      <input
+                        type="number"
+                        min="2"
+                        value={formState.promoQty}
+                        onChange={(e) =>
+                          setFormState({ ...formState, promoQty: e.target.value })
+                        }
+                        placeholder="Ej: 2 o 3"
+                        className="w-full px-2.5 py-2 rounded-xl border border-rose-300 bg-white text-xs font-bold"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                        Total Promo ($):
+                      </label>
+                      <input
+                        type="number"
+                        step="any"
+                        value={formState.promoPrice}
+                        onChange={(e) =>
+                          setFormState({
+                            ...formState,
+                            promoPrice: e.target.value,
+                          })
+                        }
+                        placeholder="Ej: 3000"
+                        className="w-full px-2.5 py-2 rounded-xl border border-rose-300 bg-white text-xs font-extrabold text-rose-700"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                        Etiqueta:
+                      </label>
+                      <input
+                        type="text"
+                        value={formState.promoLabel}
+                        onChange={(e) =>
+                          setFormState({
+                            ...formState,
+                            promoLabel: e.target.value,
+                          })
+                        }
+                        placeholder="Ej: 2x1 / Oferta"
+                        className="w-full px-2.5 py-2 rounded-xl border border-rose-300 bg-white text-xs font-semibold"
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
@@ -2941,11 +3385,12 @@ function ProductsModule({
                     value={formState.cost}
                     onChange={(e) => {
                       const newCost = e.target.value;
+                      const factor = 1 + getMarkupForCategory(formState.category) / 100;
                       const suggestedPrice =
                         !editingProduct && Number(newCost) > 0
                           ? String(
                               roundPrice(
-                                Number(newCost) * 1.35,
+                                Number(newCost) * factor,
                                 roundStep,
                                 roundThreshold
                               )
@@ -3112,6 +3557,9 @@ function ProductsModule({
         <InvoiceImporterModal
           roundStep={roundStep}
           roundThreshold={roundThreshold}
+          defaultMarkup={defaultMarkup}
+          markupMode={markupMode}
+          categoryMarkups={categoryMarkups}
           onImport={handleBatchImport}
           onClose={() => setShowInvoiceImporter(false)}
         />
@@ -3198,6 +3646,246 @@ function CashModule({
       showToast('Gasto / salida registrada');
     } catch (err) {
       showToast('Error al registrar salida', 'error');
+    }
+  };
+
+  return (
+    <div className="p-4 md:p-6 max-w-none w-full space-y-6">
+      <div>
+        <h2 className="text-2xl font-black text-slate-900">Caja y Faltantes</h2>
+        <p className="text-xs text-slate-500">
+          Resumen diario por medio de pago, turno y alertas de reposición
+        </p>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="bg-white border border-slate-200 rounded-3xl p-5 shadow-sm">
+          <div className="text-xs font-bold uppercase text-slate-400">Ventas de Hoy</div>
+          <div className="text-3xl font-black text-emerald-600 mt-1">
+            {formatMoney(totalSalesToday)}
+          </div>
+          <div className="text-xs text-slate-500 mt-1">{todaySales.length} tickets</div>
+        </div>
+
+        <div className="bg-white border border-slate-200 rounded-3xl p-5 shadow-sm">
+          <div className="text-xs font-bold uppercase text-slate-400">Salidas / Gastos</div>
+          <div className="text-3xl font-black text-rose-600 mt-1">
+            {formatMoney(totalExpensesToday)}
+          </div>
+          <div className="text-xs text-slate-500 mt-1">{todayExpenses.length} movimientos</div>
+        </div>
+
+        <div className="bg-slate-900 text-white rounded-3xl p-5 shadow-sm">
+          <div className="text-xs font-bold uppercase text-slate-400">Balance Neto Hoy</div>
+          <div className="text-3xl font-black text-white mt-1">
+            {formatMoney(totalSalesToday - totalExpensesToday)}
+          </div>
+          <div className="text-xs text-emerald-400 mt-1">Ventas menos salidas</div>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div className="bg-white border border-slate-200 rounded-3xl p-5 shadow-sm space-y-3">
+          <h3 className="font-extrabold text-sm text-slate-900">
+            Ingresos por Medio de Pago (Hoy)
+          </h3>
+          {Object.keys(salesByMethod).length === 0 ? (
+            <p className="text-xs text-slate-400 py-4">Sin movimientos hoy.</p>
+          ) : (
+            <div className="space-y-2">
+              {Object.entries(salesByMethod).map(([method, amount]) => (
+                <div
+                  key={method}
+                  className="flex items-center justify-between p-3 rounded-2xl bg-slate-50"
+                >
+                  <span className="text-xs font-bold text-slate-700">{method}</span>
+                  <span className="text-sm font-black text-slate-900">
+                    {formatMoney(amount)}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="bg-white border border-slate-200 rounded-3xl p-5 shadow-sm space-y-3">
+          <h3 className="font-extrabold text-sm text-slate-900">
+            Ventas por Cajero / Turno (Hoy)
+          </h3>
+          {Object.keys(salesByCashier).length === 0 ? (
+            <p className="text-xs text-slate-400 py-4">Sin ventas registradas hoy.</p>
+          ) : (
+            <div className="space-y-2">
+              {Object.entries(salesByCashier).map(([cName, amount]) => (
+                <div
+                  key={cName}
+                  className="flex items-center justify-between p-3 rounded-2xl bg-slate-50"
+                >
+                  <span className="text-xs font-bold text-slate-700">{cName}</span>
+                  <span className="text-sm font-black text-emerald-700">
+                    {formatMoney(amount)}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div className="bg-white border border-slate-200 rounded-3xl p-5 shadow-sm space-y-3">
+          <h3 className="font-extrabold text-sm text-slate-900">
+            Registrar Salida / Pago a Proveedor
+          </h3>
+          <form onSubmit={handleAddExpense} className="flex flex-col sm:flex-row gap-2">
+            <input
+              type="text"
+              required
+              value={expenseDesc}
+              onChange={(e) => setExpenseDesc(e.target.value)}
+              placeholder="Motivo (Ej: Panadero, hielo, luz)"
+              className="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-semibold"
+            />
+            <input
+              type="number"
+              required
+              value={expenseAmount}
+              onChange={(e) => setExpenseAmount(e.target.value)}
+              placeholder="Monto $"
+              className="sm:w-32 px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-bold"
+            />
+            <button
+              type="submit"
+              className="px-4 py-2.5 rounded-xl bg-rose-600 text-white font-bold text-xs shrink-0"
+            >
+              Registrar
+            </button>
+          </form>
+
+          <div className="space-y-2 max-h-48 overflow-y-auto pt-1">
+            {todayExpenses.map((ex) => (
+              <div
+                key={ex.id}
+                className="flex items-center justify-between p-2.5 rounded-xl bg-rose-50/60 text-xs"
+              >
+                <div>
+                  <span className="font-bold text-slate-800">{ex.description}</span>
+                  <span className="text-slate-400 ml-2">({ex.cashierName})</span>
+                </div>
+                <span className="font-extrabold text-rose-700">
+                  -{formatMoney(ex.amount)}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="bg-white border border-slate-200 rounded-3xl p-5 shadow-sm space-y-3">
+          <div className="flex items-center justify-between">
+            <h3 className="font-extrabold text-sm text-slate-900">
+              Faltantes y Stock Bajo ({lowStockProducts.length})
+            </h3>
+          </div>
+          {lowStockProducts.length === 0 ? (
+            <p className="text-xs text-emerald-700 bg-emerald-50 p-3 rounded-2xl font-semibold">
+              Todo el catálogo tiene stock por encima del mínimo.
+            </p>
+          ) : (
+            <div className="space-y-2 max-h-56 overflow-y-auto">
+              {lowStockProducts.map((p) => (
+                <div
+                  key={p.id}
+                  className="flex items-center justify-between p-3 rounded-2xl bg-amber-50 border border-amber-200 text-xs"
+                >
+                  <div>
+                    <div className="font-bold text-slate-900">{p.name}</div>
+                    <div className="text-[11px] text-slate-500">
+                      Mínimo: {p.minStock} {p.isWeighed ? 'kg' : 'u'}
+                    </div>
+                  </div>
+                  <span className="px-2.5 py-1 rounded-full bg-rose-600 text-white font-extrabold">
+                    Quedan {p.isWeighed ? `${Number(p.stock).toFixed(1)}kg` : `${p.stock}u`}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ============================================================================
+// MÓDULO 4: CLIENTES Y LIBRETA DE FIADOS
+// ============================================================================
+function CustomersModule({
+  customers,
+  storeName,
+  activeCashier,
+  db,
+  user,
+  getStoreDocRef,
+  showToast,
+}) {
+  const [name, setName] = useState('');
+  const [phone, setPhone] = useState('');
+  const [payingCustomer, setPayingCustomer] = useState(null);
+  const [payAmount, setPayAmount] = useState('');
+
+  const handleAddCustomer = async (e) => {
+    e.preventDefault();
+    if (!name.trim()) return;
+    try {
+      if (db && user) {
+        await addDoc(collection(getStoreDocRef(), 'customers'), {
+          name: name.trim(),
+          phone: phone.trim(),
+          debt: 0,
+        });
+      }
+      setName('');
+      setPhone('');
+      showToast('Cliente agregado a la libreta');
+    } catch {
+      showToast('Error al agregar cliente', 'error');
+    }
+  };
+
+  const handleRegisterDebtPayment = async (e) => {
+    e.preventDefault();
+    if (!payingCustomer) return;
+    const amount = parseFloat(payAmount) || 0;
+    if (amount <= 0) return;
+
+    try {
+      if (db && user) {
+        const storeRef = getStoreDocRef();
+        await updateDoc(doc(storeRef, 'customers', payingCustomer.id), {
+          debt: increment(-amount),
+        });
+        await addDoc(collection(storeRef, 'sales'), {
+          timestamp: Date.now(),
+          items: [
+            {
+              name: `Cobro Fiado - ${payingCustomer.name}`,
+              qty: 1,
+              price: amount,
+              subtotal: amount,
+            },
+          ],
+          total: amount,
+          payments: [{ method: 'Efectivo (Cobro Fiado)', amount }],
+          customerId: payingCustomer.id,
+          customerName: payingCustomer.name,
+          cashierName: activeCashier ? activeCashier.name : 'Mostrador',
+        });
+      }
+      setPayingCustomer(null);
+      setPayAmount('');
+      showToast(`Entrega de ${formatMoney(amount)} registrada`);
+    } catch {
+      showToast('Error al registrar entrega', 'error');
     }
   };
 
@@ -3335,116 +4023,845 @@ function CashModule({
 }
 
 // ============================================================================
-// COMPONENTES AUXILIARES: ESCÁNER DE BARRAS, ETIQUETAS, VOZ IA Y BOLETAS IA
+// MÓDULO 5: MI NEGOCIO (AUMENTOS, MÁRGENES, REDONDEO Y RANKING DE VENTAS)
 // ============================================================================
-function BarcodeScannerModal({ onRawDetected, onManualCode, onClose }) {
-  const videoRef = useRef(null);
-  const [manualInput, setManualInput] = useState('');
-  const [cameraError, setCameraError] = useState('');
+function BusinessModule({
+  products,
+  setProducts,
+  sales,
+  storeSettings,
+  setStoreSettings,
+  isAdminUnlocked,
+  onRequestAdmin,
+  db,
+  user,
+  firestorePermissionDenied,
+  getStoreDocRef,
+  showToast,
+}) {
+  const [period, setPeriod] = useState('30d');
+  const [bulkCategory, setBulkCategory] = useState('Todos');
+  const [bulkPercent, setBulkPercent] = useState('10');
+  const [applyToCostAlso, setApplyToCostAlso] = useState(true);
+  const [applyingBulk, setApplyingBulk] = useState(false);
+
+  const [bizName, setBizName] = useState(storeSettings.name || 'Mi Almacén');
+  const [defaultMarkup, setDefaultMarkup] = useState(
+    String(storeSettings.defaultMarkup ?? 35)
+  );
+  const [markupMode, setMarkupMode] = useState(storeSettings.markupMode || 'general');
+  const [categoryMarkups, setCategoryMarkups] = useState(() => {
+    const base = {};
+    CATEGORIAS.forEach((cat) => {
+      base[cat] =
+        storeSettings.categoryMarkups?.[cat] ?? (storeSettings.defaultMarkup ?? 35);
+    });
+    return base;
+  });
+  const [roundStep, setRoundStep] = useState(String(storeSettings.roundStep ?? 100));
+  const [adminPin, setAdminPin] = useState(storeSettings.adminPin || '1234');
+  const [savingSettings, setSavingSettings] = useState(false);
 
   useEffect(() => {
-    let stream = null;
-    let intervalId = null;
-    let active = true;
+    setBizName(storeSettings.name || 'Mi Almacén');
+    setDefaultMarkup(String(storeSettings.defaultMarkup ?? 35));
+    setMarkupMode(storeSettings.markupMode || 'general');
+    const base = {};
+    CATEGORIAS.forEach((cat) => {
+      base[cat] =
+        storeSettings.categoryMarkups?.[cat] ?? (storeSettings.defaultMarkup ?? 35);
+    });
+    setCategoryMarkups(base);
+    setRoundStep(String(storeSettings.roundStep ?? 100));
+    setAdminPin(storeSettings.adminPin || '1234');
+  }, [storeSettings]);
 
-    const startCamera = async () => {
-      try {
-        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-          setCameraError('Cámara no disponible en este navegador. Ingresá el código abajo.');
-          return;
-        }
-        stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: 'environment' },
-        });
-        if (!active) return;
-        if (videoRef.current) {
-          videoRef.current.srcObject = stream;
-          await videoRef.current.play();
-        }
+  const filteredSales = useMemo(() => {
+    const now = Date.now();
+    return sales.filter((s) => {
+      if (period === 'today') return isToday(s.timestamp);
+      if (period === '7d') return now - (s.timestamp || 0) <= 7 * 24 * 60 * 60 * 1000;
+      if (period === '30d') return now - (s.timestamp || 0) <= 30 * 24 * 60 * 60 * 1000;
+      return true;
+    });
+  }, [sales, period]);
 
-        if ('BarcodeDetector' in window) {
-          const detector = new window.BarcodeDetector({
-            formats: ['ean_13', 'ean_8', 'code_128', 'upc_a', 'upc_e', 'qr_code'],
+  const analytics = useMemo(() => {
+    const productStats = {};
+    const categoryStats = {};
+    let totalRevenue = 0;
+
+    filteredSales.forEach((sale) => {
+      totalRevenue += Number(sale.total || 0);
+      (sale.items || []).forEach((item) => {
+        const key = item.id || item.name || 'Varios';
+        const matchedProd = products.find(
+          (p) => p.id === item.id || p.name === item.name
+        );
+        const cat = matchedProd?.category || 'Varios';
+        const qty = Number(item.qty || 0);
+        const sub = Number(item.subtotal || 0);
+
+        if (!productStats[key]) {
+          productStats[key] = {
+            id: key,
+            name: item.name || 'Producto',
+            category: cat,
+            isWeighed: !!item.isWeighed,
+            qty: 0,
+            revenue: 0,
+          };
+        }
+        productStats[key].qty += qty;
+        productStats[key].revenue += sub;
+
+        categoryStats[cat] = (categoryStats[cat] || 0) + sub;
+      });
+    });
+
+    const topProducts = Object.values(productStats)
+      .sort((a, b) => b.revenue - a.revenue)
+      .slice(0, 10);
+
+    const topCategories = Object.entries(categoryStats)
+      .map(([category, revenue]) => ({ category, revenue }))
+      .sort((a, b) => b.revenue - a.revenue);
+
+    let stockCostTotal = 0;
+    let stockSaleTotal = 0;
+    products.forEach((p) => {
+      const st = Math.max(0, Number(p.stock || 0));
+      stockCostTotal += st * Number(p.cost || 0);
+      stockSaleTotal += st * Number(p.price || 0);
+    });
+
+    const ticketAvg =
+      filteredSales.length > 0 ? totalRevenue / filteredSales.length : 0;
+
+    return {
+      totalRevenue,
+      ticketCount: filteredSales.length,
+      ticketAvg,
+      topProducts,
+      topCategories,
+      stockCostTotal,
+      stockSaleTotal,
+      stockPotentialProfit: Math.max(0, stockSaleTotal - stockCostTotal),
+    };
+  }, [filteredSales, products]);
+
+  const bulkPreviewList = useMemo(() => {
+    const pct = parseFloat(bulkPercent) || 0;
+    const factor = 1 + pct / 100;
+    const step = Number(storeSettings.roundStep) || 100;
+    const threshold = Number(storeSettings.roundThreshold) || 40;
+    return products
+      .filter((p) => bulkCategory === 'Todos' || p.category === bulkCategory)
+      .slice(0, 4)
+      .map((p) => ({
+        id: p.id,
+        name: p.name,
+        oldPrice: Number(p.price || 0),
+        newPrice: roundPrice(Number(p.price || 0) * factor, step, threshold),
+      }));
+  }, [products, bulkCategory, bulkPercent, storeSettings]);
+
+  const handleApplyBulkUpdate = async (e) => {
+    e.preventDefault();
+    if (!isAdminUnlocked) {
+      onRequestAdmin();
+      return;
+    }
+    const pct = parseFloat(bulkPercent) || 0;
+    if (pct === 0) {
+      showToast('Ingresá un porcentaje distinto de 0%', 'error');
+      return;
+    }
+    setApplyingBulk(true);
+    const factor = 1 + pct / 100;
+    const step = Number(storeSettings.roundStep) || 100;
+    const threshold = Number(storeSettings.roundThreshold) || 40;
+
+    try {
+      let count = 0;
+      const nextProducts = products.map((p) => {
+        if (bulkCategory === 'Todos' || p.category === bulkCategory) {
+          count++;
+          return {
+            ...p,
+            cost: applyToCostAlso
+              ? Math.round((Number(p.cost) || 0) * factor)
+              : Number(p.cost) || 0,
+            price: roundPrice((Number(p.price) || 0) * factor, step, threshold),
+          };
+        }
+        return p;
+      });
+
+      if (!db || !user || firestorePermissionDenied) {
+        setProducts(nextProducts);
+        showToast(`Aumento del ${pct}% aplicado a ${count} productos (local)`);
+        return;
+      }
+
+      const storeRef = getStoreDocRef();
+      const batch = writeBatch(db);
+      nextProducts.forEach((p) => {
+        if (bulkCategory === 'Todos' || p.category === bulkCategory) {
+          batch.update(doc(storeRef, 'products', p.id), {
+            cost: p.cost,
+            price: p.price,
           });
-          intervalId = setInterval(async () => {
-            if (!videoRef.current || videoRef.current.readyState < 2) return;
-            try {
-              const codes = await detector.detect(videoRef.current);
-              if (codes && codes.length > 0 && codes[0].rawValue) {
-                clearInterval(intervalId);
-                onRawDetected(codes[0].rawValue);
-              }
-            } catch {}
-          }, 350);
-        } else {
-          setCameraError(
-            'Tu navegador no soporta lectura automática por cámara. Podés usar lector USB o escribir el número abajo.'
-          );
         }
-      } catch (err) {
-        setCameraError(
-          'No se pudo abrir la cámara. Verificá los permisos o ingresá el código manualmente.'
+      });
+      await batch.commit();
+      showToast(`Aumento del ${pct}% aplicado a ${count} productos`);
+    } catch (err) {
+      showToast(`Error al actualizar precios: ${err?.message || ''}`, 'error');
+    } finally {
+      setApplyingBulk(false);
+    }
+  };
+
+  const handleSaveBusinessSettings = async (e) => {
+    e.preventDefault();
+    setSavingSettings(true);
+    const cleanedCategoryMarkups = {};
+    CATEGORIAS.forEach((cat) => {
+      cleanedCategoryMarkups[cat] = Math.max(0, Number(categoryMarkups[cat]) || 0);
+    });
+    const updatedSettings = {
+      ...storeSettings,
+      name: bizName.trim() || 'Mi Almacén',
+      defaultMarkup: Math.max(0, Number(defaultMarkup) || 35),
+      markupMode,
+      categoryMarkups: cleanedCategoryMarkups,
+      roundStep: Math.max(1, Number(roundStep) || 100),
+      adminPin: adminPin.trim() || '1234',
+    };
+
+    try {
+      setStoreSettings(updatedSettings);
+      if (db && user && !firestorePermissionDenied) {
+        await setDoc(
+          doc(getStoreDocRef(), 'meta', 'settings'),
+          { storeSettings: updatedSettings },
+          { merge: true }
         );
       }
-    };
+      showToast('Configuración del negocio guardada');
+    } catch {
+      showToast('Error al guardar configuración', 'error');
+    } finally {
+      setSavingSettings(false);
+    }
+  };
 
-    startCamera();
+  const handleRecalculateCategoryMargins = async (targetCategory) => {
+    if (!isAdminUnlocked) {
+      onRequestAdmin();
+      return;
+    }
+    const pct =
+      markupMode === 'category'
+        ? Number(categoryMarkups[targetCategory]) || 0
+        : Number(defaultMarkup) || 35;
+    const factor = 1 + pct / 100;
+    const step = Number(roundStep) || 100;
+    const threshold = Number(storeSettings.roundThreshold) || 40;
 
-    return () => {
-      active = false;
-      if (intervalId) clearInterval(intervalId);
-      if (stream) {
-        stream.getTracks().forEach((t) => t.stop());
+    let updatedCount = 0;
+    const nextProducts = products.map((p) => {
+      const matchCat =
+        targetCategory === 'Todos' || p.category === targetCategory;
+      if (matchCat && Number(p.cost) > 0) {
+        updatedCount++;
+        const itemPct =
+          markupMode === 'category'
+            ? Number(categoryMarkups[p.category]) || 0
+            : Number(defaultMarkup) || 35;
+        return {
+          ...p,
+          price: roundPrice(
+            Number(p.cost) * (1 + itemPct / 100),
+            step,
+            threshold
+          ),
+        };
       }
-    };
-  }, [onRawDetected]);
+      return p;
+    });
+
+    if (updatedCount === 0) {
+      showToast('No hay productos con costo cargado en ese rubro', 'error');
+      return;
+    }
+
+    try {
+      if (!db || !user || firestorePermissionDenied) {
+        setProducts(nextProducts);
+        showToast(
+          `Precios recalculados sobre el costo en ${updatedCount} producto(s) (local)`
+        );
+        return;
+      }
+
+      const storeRef = getStoreDocRef();
+      const batch = writeBatch(db);
+      nextProducts.forEach((p, i) => {
+        if (p.price !== products[i].price) {
+          batch.update(doc(storeRef, 'products', p.id), { price: p.price });
+        }
+      });
+      await batch.commit();
+      showToast(
+        `Precios recalculados según margen en ${updatedCount} producto(s)`
+      );
+    } catch (err) {
+      showToast(`Error al recalcular: ${err?.message || ''}`, 'error');
+    }
+  };
+
+  const maxCatRevenue =
+    analytics.topCategories.length > 0 ? analytics.topCategories[0].revenue : 1;
 
   return (
-    <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-[60] flex items-center justify-center p-4">
-      <div className="bg-white rounded-3xl max-w-md w-full p-5 shadow-2xl space-y-4">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <ScanBarcode className="w-5 h-5 text-emerald-600" />
-            <h3 className="font-extrabold text-base">Escanear Código de Barras</h3>
-          </div>
-          <button onClick={onClose} className="p-1.5 rounded-xl bg-slate-100">
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
-        <div className="relative rounded-2xl overflow-hidden bg-slate-900 aspect-video flex items-center justify-center">
-          <video ref={videoRef} className="w-full h-full object-cover" muted playsInline />
-          <div className="absolute inset-x-8 h-0.5 bg-rose-500 shadow-[0_0_8px_#f43f5e]" />
-        </div>
-
-        {cameraError && (
-          <p className="text-xs text-amber-700 bg-amber-50 p-2.5 rounded-xl">
-            {cameraError}
+    <div className="p-4 md:p-6 max-w-none w-full space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h2 className="text-2xl font-black text-slate-900">Mi Negocio</h2>
+          <p className="text-xs text-slate-500">
+            Ajustes de precios, porcentajes de ganancia y ranking de productos más vendidos
           </p>
-        )}
+        </div>
 
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (manualInput.trim()) onManualCode(manualInput.trim());
-          }}
-          className="flex gap-2"
-        >
-          <input
-            type="text"
-            autoFocus
-            value={manualInput}
-            onChange={(e) => setManualInput(e.target.value)}
-            placeholder="O escribí / pasá lector USB..."
-            className="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-mono"
-          />
-          <button
-            type="submit"
-            className="px-4 py-2.5 rounded-xl bg-emerald-600 text-white font-bold text-sm"
-          >
-            Usar
-          </button>
-        </form>
+        <div className="flex items-center gap-1.5 bg-white p-1.5 rounded-2xl border border-slate-200 self-start">
+          {[
+            { id: 'today', label: 'Hoy' },
+            { id: '7d', label: '7 días' },
+            { id: '30d', label: '30 días' },
+            { id: 'all', label: 'Todo' },
+          ].map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setPeriod(tab.id)}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition ${
+                period === tab.id
+                  ? 'bg-slate-900 text-white'
+                  : 'text-slate-600 hover:bg-slate-100'
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* KPIs principales del negocio */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <div className="bg-white border border-slate-200 rounded-3xl p-4 sm:p-5 shadow-sm">
+          <div className="text-[11px] font-bold uppercase text-slate-400">
+            Facturación Período
+          </div>
+          <div className="text-2xl sm:text-3xl font-black text-emerald-600 mt-1">
+            {formatMoney(analytics.totalRevenue)}
+          </div>
+          <div className="text-xs text-slate-500 mt-1">
+            {analytics.ticketCount} ventas realizadas
+          </div>
+        </div>
+
+        <div className="bg-white border border-slate-200 rounded-3xl p-4 sm:p-5 shadow-sm">
+          <div className="text-[11px] font-bold uppercase text-slate-400">
+            Ticket Promedio
+          </div>
+          <div className="text-2xl sm:text-3xl font-black text-slate-900 mt-1">
+            {formatMoney(analytics.ticketAvg)}
+          </div>
+          <div className="text-xs text-slate-500 mt-1">Por cada cliente</div>
+        </div>
+
+        <div className="bg-white border border-slate-200 rounded-3xl p-4 sm:p-5 shadow-sm">
+          <div className="text-[11px] font-bold uppercase text-slate-400">
+            Capital en Mercadería
+          </div>
+          <div className="text-2xl sm:text-3xl font-black text-sky-700 mt-1">
+            {isAdminUnlocked ? formatMoney(analytics.stockCostTotal) : '••••••'}
+          </div>
+          <div className="text-xs text-slate-500 mt-1">
+            {isAdminUnlocked ? 'Valuado al costo' : 'Desbloqueá Admin para ver'}
+          </div>
+        </div>
+
+        <div className="bg-slate-900 text-white rounded-3xl p-4 sm:p-5 shadow-sm">
+          <div className="text-[11px] font-bold uppercase text-slate-400">
+            Valor Venta Stock
+          </div>
+          <div className="text-2xl sm:text-3xl font-black text-emerald-400 mt-1">
+            {formatMoney(analytics.stockSaleTotal)}
+          </div>
+          <div className="text-xs text-slate-300 mt-1">
+            {isAdminUnlocked
+              ? `Margen est.: +${formatMoney(analytics.stockPotentialProfit)}`
+              : `${products.length} artículos activos`}
+          </div>
+        </div>
+      </div>
+
+      {/* Bloque 1: Aumento Masivo por Porcentaje + Reglas del Negocio */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <div className="bg-white border border-slate-200 rounded-3xl p-5 shadow-sm space-y-4">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <div className="w-9 h-9 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center">
+                <TrendingUp className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="font-extrabold text-base text-slate-900">
+                  Aumento / Ajuste de Precios (%)
+                </h3>
+                <p className="text-xs text-slate-500">
+                  Subí o bajá precios por rubro o en todo el almacén
+                </p>
+              </div>
+            </div>
+            {!isAdminUnlocked && (
+              <button
+                type="button"
+                onClick={onRequestAdmin}
+                className="px-3 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-bold flex items-center gap-1"
+              >
+                <Lock className="w-3.5 h-3.5" /> PIN Dueño
+              </button>
+            )}
+          </div>
+
+          <form onSubmit={handleApplyBulkUpdate} className="space-y-3.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-bold text-slate-600 mb-1">
+                  Aplicar a categoría:
+                </label>
+                <select
+                  value={bulkCategory}
+                  onChange={(e) => setBulkCategory(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-bold"
+                >
+                  <option value="Todos">Todos los productos ({products.length})</option>
+                  {CATEGORIAS.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-600 mb-1">
+                  Porcentaje (%):
+                </label>
+                <div className="flex gap-1.5">
+                  <input
+                    type="number"
+                    step="any"
+                    value={bulkPercent}
+                    onChange={(e) => setBulkPercent(e.target.value)}
+                    placeholder="10"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-base font-black"
+                  />
+                  {[5, 10, 15, 20].map((preset) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => setBulkPercent(String(preset))}
+                      className="px-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-extrabold text-slate-700 shrink-0"
+                    >
+                      +{preset}%
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <label className="flex items-center gap-2.5 p-3 rounded-2xl bg-slate-50 border border-slate-200 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={applyToCostAlso}
+                onChange={(e) => setApplyToCostAlso(e.target.checked)}
+                className="w-4 h-4 accent-emerald-600"
+              />
+              <span className="text-xs font-bold text-slate-700">
+                Actualizar también el precio de costo en el mismo porcentaje
+              </span>
+            </label>
+
+            {bulkPreviewList.length > 0 && (
+              <div className="p-3 rounded-2xl bg-amber-50/70 border border-amber-200 space-y-1.5">
+                <div className="text-[11px] font-extrabold uppercase text-amber-900">
+                  Vista previa de cómo quedarán los precios:
+                </div>
+                {bulkPreviewList.map((item) => (
+                  <div
+                    key={item.id}
+                    className="flex items-center justify-between text-xs text-slate-700"
+                  >
+                    <span className="truncate pr-2">{item.name}</span>
+                    <span className="font-mono shrink-0">
+                      <span className="text-slate-400 line-through mr-1.5">
+                        {formatMoney(item.oldPrice)}
+                      </span>
+                      <strong className="text-emerald-700">
+                        {formatMoney(item.newPrice)}
+                      </strong>
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <button
+              type="submit"
+              disabled={applyingBulk || products.length === 0}
+              className="w-full py-3.5 rounded-2xl bg-amber-500 hover:bg-amber-600 disabled:opacity-50 text-slate-950 font-extrabold text-sm flex items-center justify-center gap-2 shadow-sm"
+            >
+              <Percent className="w-4 h-4" />
+              {applyingBulk
+                ? 'Actualizando precios...'
+                : `Aplicar ${Number(bulkPercent) >= 0 ? '+' : ''}${bulkPercent || 0}% ahora`}
+            </button>
+          </form>
+        </div>
+
+        {/* Bloque 2: Configuración de Margen y Redondeo del Negocio */}
+        <div className="bg-white border border-slate-200 rounded-3xl p-5 shadow-sm space-y-4">
+          <div className="flex items-center gap-2">
+            <div className="w-9 h-9 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center">
+              <Settings className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className="font-extrabold text-base text-slate-900">
+                Reglas de Ganancia y Redondeo
+              </h3>
+              <p className="text-xs text-slate-500">
+                Configurá el margen automático al cargar productos o boletas con IA
+              </p>
+            </div>
+          </div>
+
+          <form onSubmit={handleSaveBusinessSettings} className="space-y-3.5">
+            <div>
+              <label className="block text-xs font-bold text-slate-600 mb-1">
+                Nombre del Negocio (sale en tickets y etiquetas):
+              </label>
+              <input
+                type="text"
+                value={bizName}
+                onChange={(e) => setBizName(e.target.value)}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-bold"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-600 mb-1.5">
+                Modo de porcentaje de ganancia:
+              </label>
+              <div className="grid grid-cols-2 gap-2 p-1 rounded-2xl bg-slate-100 border border-slate-200">
+                <button
+                  type="button"
+                  onClick={() => setMarkupMode('general')}
+                  className={`py-2 px-3 rounded-xl text-xs font-extrabold transition ${
+                    markupMode === 'general'
+                      ? 'bg-emerald-600 text-white shadow-sm'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  General (único %)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMarkupMode('category')}
+                  className={`py-2 px-3 rounded-xl text-xs font-extrabold transition ${
+                    markupMode === 'category'
+                      ? 'bg-emerald-600 text-white shadow-sm'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  Por Categoría (%)
+                </button>
+              </div>
+            </div>
+
+            {markupMode === 'general' ? (
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 mb-1">
+                    Ganancia general (%):
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    max="500"
+                    value={defaultMarkup}
+                    onChange={(e) => setDefaultMarkup(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-emerald-300 bg-emerald-50/40 text-sm font-black text-emerald-800"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 mb-1">
+                    Redondear a ($):
+                  </label>
+                  <select
+                    value={roundStep}
+                    onChange={(e) => setRoundStep(e.target.value)}
+                    className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm font-bold"
+                  >
+                    <option value="1">Sin redondeo ($1)</option>
+                    <option value="10">Múltiplos de $10</option>
+                    <option value="50">Múltiplos de $50</option>
+                    <option value="100">Múltiplos de $100</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 mb-1">
+                    PIN Administrador:
+                  </label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={adminPin}
+                    onChange={(e) => setAdminPin(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-mono font-bold"
+                  />
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                <div className="p-3 rounded-2xl bg-emerald-50/60 border border-emerald-200 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-extrabold uppercase text-emerald-900">
+                      Ganancia (%) por cada categoría:
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => handleRecalculateCategoryMargins('Todos')}
+                      className="text-[11px] font-extrabold text-emerald-700 hover:underline"
+                    >
+                      Recalcular todo el catálogo
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                    {CATEGORIAS.map((cat) => (
+                      <div
+                        key={cat}
+                        className="bg-white p-2 rounded-xl border border-emerald-200/80 flex items-center justify-between gap-1.5"
+                      >
+                        <span className="text-xs font-bold text-slate-700 truncate">
+                          {cat}
+                        </span>
+                        <div className="flex items-center gap-0.5 shrink-0">
+                          <input
+                            type="number"
+                            min="0"
+                            max="500"
+                            value={categoryMarkups[cat] ?? 35}
+                            onChange={(e) =>
+                              setCategoryMarkups({
+                                ...categoryMarkups,
+                                [cat]: e.target.value,
+                              })
+                            }
+                            className="w-12 px-1.5 py-1 rounded-lg border border-slate-300 text-right text-xs font-black text-emerald-800"
+                          />
+                          <span className="text-[11px] font-bold text-slate-400">%</span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-600 mb-1">
+                      Redondear a ($):
+                    </label>
+                    <select
+                      value={roundStep}
+                      onChange={(e) => setRoundStep(e.target.value)}
+                      className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm font-bold"
+                    >
+                      <option value="1">Sin redondeo ($1)</option>
+                      <option value="10">Múltiplos de $10</option>
+                      <option value="50">Múltiplos de $50</option>
+                      <option value="100">Múltiplos de $100</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-slate-600 mb-1">
+                      PIN Administrador:
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      value={adminPin}
+                      onChange={(e) => setAdminPin(e.target.value)}
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-mono font-bold"
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
+
+            <p className="text-[11px] text-slate-500 bg-slate-50 p-3 rounded-2xl">
+              {markupMode === 'general' ? (
+                <>
+                  Con <strong>+{defaultMarkup || 35}%</strong> general y redondeo a{' '}
+                  <strong>${roundStep}</strong>, un costo de <strong>$1.000</strong> se
+                  sugiere a{' '}
+                  <strong className="text-emerald-700">
+                    {formatMoney(
+                      roundPrice(
+                        1000 * (1 + (Number(defaultMarkup) || 35) / 100),
+                        Number(roundStep) || 100,
+                        Number(storeSettings.roundThreshold) || 40
+                      )
+                    )}
+                  </strong>
+                  .
+                </>
+              ) : (
+                <>
+                  Cada producto nuevo o importado desde una boleta con IA calculará su
+                  precio de venta según el <strong>% de su categoría</strong> redondeado a{' '}
+                  <strong>${roundStep}</strong>.
+                </>
+              )}
+            </p>
+
+            <button
+              type="submit"
+              disabled={savingSettings}
+              className="w-full py-3 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white font-extrabold text-sm"
+            >
+              {savingSettings ? 'Guardando...' : 'Guardar Configuración del Negocio'}
+            </button>
+          </form>
+        </div>
+      </div>
+
+      {/* Bloque 3: Ranking de Productos Más Vendidos y Ventas por Rubro */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <div className="lg:col-span-7 bg-white border border-slate-200 rounded-3xl p-5 shadow-sm space-y-4">
+          <div className="flex items-center gap-2">
+            <div className="w-9 h-9 rounded-2xl bg-violet-100 text-violet-700 flex items-center justify-center">
+              <Award className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className="font-extrabold text-base text-slate-900">
+                Ranking: Lo Más Vendido
+              </h3>
+              <p className="text-xs text-slate-500">
+                Top 10 artículos con mayor facturación en el período elegido
+              </p>
+            </div>
+          </div>
+
+          {analytics.topProducts.length === 0 ? (
+            <div className="py-10 text-center text-slate-400 text-xs">
+              Todavía no hay ventas registradas en este período para armar el ranking.
+            </div>
+          ) : (
+            <div className="space-y-2.5">
+              {analytics.topProducts.map((item, idx) => (
+                <div
+                  key={item.id}
+                  className="flex items-center justify-between gap-3 p-3 rounded-2xl bg-slate-50 border border-slate-100"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span
+                      className={`w-7 h-7 rounded-xl font-black text-xs flex items-center justify-center shrink-0 ${
+                        idx === 0
+                          ? 'bg-amber-400 text-slate-950'
+                          : idx === 1
+                          ? 'bg-slate-300 text-slate-900'
+                          : idx === 2
+                          ? 'bg-amber-700/20 text-amber-900'
+                          : 'bg-white text-slate-500 border border-slate-200'
+                      }`}
+                    >
+                      #{idx + 1}
+                    </span>
+                    <div className="min-w-0">
+                      <div className="font-bold text-sm text-slate-900 truncate">
+                        {item.name}
+                      </div>
+                      <div className="text-[11px] text-slate-500">
+                        {item.category} • Vendidos:{' '}
+                        <strong>
+                          {item.isWeighed
+                            ? `${item.qty.toFixed(2)} kg`
+                            : `${Math.round(item.qty)} u`}
+                        </strong>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="font-black text-sm text-emerald-700 shrink-0">
+                    {formatMoney(item.revenue)}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="lg:col-span-5 bg-white border border-slate-200 rounded-3xl p-5 shadow-sm space-y-4">
+          <div className="flex items-center gap-2">
+            <div className="w-9 h-9 rounded-2xl bg-sky-100 text-sky-700 flex items-center justify-center">
+              <BarChart3 className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className="font-extrabold text-base text-slate-900">
+                Ventas por Rubro / Categoría
+              </h3>
+              <p className="text-xs text-slate-500">
+                Qué sectores dejan más ingresos en tu almacén
+              </p>
+            </div>
+          </div>
+
+          {analytics.topCategories.length === 0 ? (
+            <div className="py-10 text-center text-slate-400 text-xs">
+              Sin ventas por categoría en este período.
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {analytics.topCategories.map((cat) => {
+                const pctBar = Math.max(
+                  8,
+                  Math.round((cat.revenue / maxCatRevenue) * 100)
+                );
+                return (
+                  <div key={cat.category} className="space-y-1">
+                    <div className="flex justify-between text-xs font-bold">
+                      <span className="text-slate-700">{cat.category}</span>
+                      <span className="text-slate-900">{formatMoney(cat.revenue)}</span>
+                    </div>
+                    <div className="w-full h-2.5 rounded-full bg-slate-100 overflow-hidden">
+                      <div
+                        className="h-full rounded-full bg-emerald-500 transition-all"
+                        style={{ width: `${pctBar}%` }}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );
@@ -3687,16 +5104,153 @@ Para productos por Kg convertí gramos o fracciones ("medio kilo"=0.5, "un cuart
   );
 }
 
-function InvoiceImporterModal({ roundStep, roundThreshold, onImport, onClose }) {
+function BarcodeScannerModal({ onRawDetected, onManualCode, onClose }) {
+  const [manualCode, setManualCode] = useState('');
+  const [cameraError, setCameraError] = useState('');
+  const videoRef = useRef(null);
+  const streamRef = useRef(null);
+
+  useEffect(() => {
+    let active = true;
+    let intervalId = null;
+
+    async function startCamera() {
+      try {
+        if (!navigator?.mediaDevices?.getUserMedia) {
+          setCameraError('Cámara no disponible en este navegador. Ingresá el código abajo.');
+          return;
+        }
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: 'environment' },
+        });
+        if (!active) {
+          stream.getTracks().forEach((t) => t.stop());
+          return;
+        }
+        streamRef.current = stream;
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+        }
+
+        if (typeof window !== 'undefined' && 'BarcodeDetector' in window) {
+          const detector = new window.BarcodeDetector({
+            formats: ['ean_13', 'ean_8', 'code_128', 'upc_a', 'upc_e', 'qr_code'],
+          });
+          intervalId = setInterval(async () => {
+            if (!videoRef.current || videoRef.current.readyState < 2) return;
+            try {
+              const barcodes = await detector.detect(videoRef.current);
+              if (barcodes && barcodes.length > 0 && barcodes[0].rawValue) {
+                clearInterval(intervalId);
+                onRawDetected(String(barcodes[0].rawValue));
+              }
+            } catch {}
+          }, 400);
+        } else {
+          setCameraError(
+            'Tu navegador no soporta lectura óptica directa; escribí o usá lector USB abajo.'
+          );
+        }
+      } catch {
+        setCameraError('No se pudo acceder a la cámara. Ingresá el código manualmente.');
+      }
+    }
+
+    startCamera();
+
+    return () => {
+      active = false;
+      if (intervalId) clearInterval(intervalId);
+      if (streamRef.current) {
+        streamRef.current.getTracks().forEach((t) => t.stop());
+      }
+    };
+  }, [onRawDetected]);
+
+  return (
+    <div className="fixed inset-0 bg-slate-950/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+      <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <ScanBarcode className="w-5 h-5 text-slate-900" />
+            <h3 className="font-extrabold text-lg">Escanear Código de Barras</h3>
+          </div>
+          <button onClick={onClose} className="p-1.5 rounded-xl bg-slate-100">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="relative rounded-2xl overflow-hidden bg-slate-900 aspect-video flex items-center justify-center">
+          <video
+            ref={videoRef}
+            autoPlay
+            playsInline
+            muted
+            className="w-full h-full object-cover"
+          />
+          <div className="absolute inset-x-8 top-1/2 -translate-y-1/2 h-0.5 bg-emerald-400 shadow-[0_0_12px_#34d399]" />
+        </div>
+
+        {cameraError && (
+          <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 p-2.5 rounded-xl">
+            {cameraError}
+          </p>
+        )}
+
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (manualCode.trim()) onManualCode(manualCode.trim());
+          }}
+          className="flex gap-2"
+        >
+          <input
+            type="text"
+            autoFocus
+            value={manualCode}
+            onChange={(e) => setManualCode(e.target.value)}
+            placeholder="O escribí el código manual..."
+            className="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-mono"
+          />
+          <button
+            type="submit"
+            className="px-4 py-2.5 rounded-xl bg-emerald-600 text-white font-bold text-xs"
+          >
+            Buscar
+          </button>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+function InvoiceImporterModal({
+  roundStep,
+  roundThreshold,
+  defaultMarkup = 35,
+  markupMode = 'general',
+  categoryMarkups = {},
+  onImport,
+  onClose,
+}) {
+  const getCategoryFactor = (cat) => {
+    const pct =
+      markupMode === 'category' && categoryMarkups && categoryMarkups[cat] !== undefined
+        ? Number(categoryMarkups[cat]) || 0
+        : Number(defaultMarkup) || 35;
+    return 1 + pct / 100;
+  };
+
   const [rows, setRows] = useState([
     {
       name: 'Yerba Mate Playadito 1kg',
+      category: 'Almacén',
       packs: 1,
       unitsPerPack: 10,
       qty: 10,
       packCost: 29500,
       cost: 2950,
-      price: 3900,
+      price: roundPrice(2950 * getCategoryFactor('Almacén'), roundStep, roundThreshold),
     },
   ]);
   const [loadingAI, setLoadingAI] = useState(false);
@@ -3760,16 +5314,17 @@ function InvoiceImporterModal({ roundStep, roundThreshold, onImport, onClose }) 
       });
 
       const prompt = `Sos experto en facturas mayoristas y remitos de almacenes/kioscos de Argentina.
-Extraé cada producto de esta boleta y DESGLOSÁ SIEMPRE por UNIDAD INDIVIDUAL (no por bulto/pack/caja).
+Extraé cada producto de esta boleta, asignale su categoría y DESGLOSÁ SIEMPRE por UNIDAD INDIVIDUAL (no por bulto/pack/caja).
 Reglas clave:
 1. Si la descripción indica un pack, caja, bulto, display o fardo (ej: "x12", "x 6", "pack 24", "caja x18", "10u", "x20 unid"), detectá cuántas unidades trae cada pack ("unitsPerPack"). Si se vende suelto por unidad, "unitsPerPack" es 1.
 2. En "name" poné el nombre limpio del producto individual (ej: si dice "GASEOSA COCA COLA 2.25L X 6", poné "Gaseosa Coca Cola 2.25L").
-3. "packs" es la cantidad de bultos/renglones facturados.
-4. "packCost" es el costo unitario de ESE renglón tal como figura en la boleta (antes de dividir por unidades del pack).
-5. "unitCost" es el costo de UNA SOLA UNIDAD (packCost / unitsPerPack).
+3. En "category" elegí EXACTAMENTE una de estas opciones: ${CATEGORIAS.join(', ')}.
+4. "packs" es la cantidad de bultos/renglones facturados.
+5. "packCost" es el costo unitario de ESE renglón tal como figura en la boleta (antes de dividir por unidades del pack).
+6. "unitCost" es el costo de UNA SOLA UNIDAD (packCost / unitsPerPack).
 
 Respondé SOLO JSON válido:
-{"items":[{"name":"Producto individual","packs":1,"unitsPerPack":1,"packCost":1000,"unitCost":1000}]}`;
+{"items":[{"name":"Producto individual","category":"Almacén","packs":1,"unitsPerPack":1,"packCost":1000,"unitCost":1000}]}`;
 
       const data = await callGeminiAPI(
         activeApiKey,
@@ -3795,15 +5350,21 @@ Respondé SOLO JSON válido:
             ? Number(it.unitCost)
             : Math.round((packCost / unitsPerPack) * 100) / 100;
         const totalUnits = Math.round(packs * unitsPerPack * 100) / 100;
+        const validCat = CATEGORIAS.includes(it.category) ? it.category : 'Almacén';
 
         return {
           name: it.name || 'Producto',
+          category: validCat,
           packs,
           unitsPerPack,
           qty: totalUnits,
           packCost,
           cost: unitCost,
-          price: roundPrice(unitCost * 1.35, roundStep, roundThreshold),
+          price: roundPrice(
+            unitCost * getCategoryFactor(validCat),
+            roundStep,
+            roundThreshold
+          ),
         };
       });
 
@@ -3835,6 +5396,7 @@ Respondé SOLO JSON válido:
         : (Number(row.cost) || 0) * (Number(row.unitsPerPack) || 1);
     const nextUnitCost = Math.round((basePackCost / safeUnits) * 100) / 100;
     const nextTotalUnits = Math.round(safePacks * safeUnits * 100) / 100;
+    const cat = row.category || 'Almacén';
 
     copy[idx] = {
       ...row,
@@ -3843,7 +5405,11 @@ Respondé SOLO JSON válido:
       packCost: basePackCost,
       qty: nextTotalUnits,
       cost: nextUnitCost,
-      price: roundPrice(nextUnitCost * 1.35, roundStep, roundThreshold),
+      price: roundPrice(
+        nextUnitCost * getCategoryFactor(cat),
+        roundStep,
+        roundThreshold
+      ),
     };
     setRows(copy);
   };
@@ -3898,6 +5464,7 @@ Respondé SOLO JSON válido:
                 ...rows,
                 {
                   name: '',
+                  category: 'Almacén',
                   packs: 1,
                   unitsPerPack: 1,
                   qty: 1,
@@ -3977,7 +5544,7 @@ Respondé SOLO JSON válido:
               key={idx}
               className="p-3 rounded-2xl bg-slate-50 border border-slate-200 space-y-2"
             >
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
                 <input
                   type="text"
                   value={r.name}
@@ -3987,8 +5554,33 @@ Respondé SOLO JSON válido:
                     setRows(copy);
                   }}
                   placeholder="Nombre del producto individual"
-                  className="flex-1 min-w-0 px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold"
+                  className="flex-1 min-w-[160px] px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold"
                 />
+                <select
+                  value={r.category || 'Almacén'}
+                  onChange={(e) => {
+                    const nextCat = e.target.value;
+                    const copy = [...rows];
+                    const unitCost = Number(copy[idx].cost) || 0;
+                    copy[idx] = {
+                      ...copy[idx],
+                      category: nextCat,
+                      price: roundPrice(
+                        unitCost * getCategoryFactor(nextCat),
+                        roundStep,
+                        roundThreshold
+                      ),
+                    };
+                    setRows(copy);
+                  }}
+                  className="px-2.5 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-700 shrink-0"
+                >
+                  {CATEGORIAS.map((cat) => (
+                    <option key={cat} value={cat}>
+                      {cat}
+                    </option>
+                  ))}
+                </select>
                 <button
                   type="button"
                   onClick={() => setRows(rows.filter((_, i) => i !== idx))}
@@ -4062,11 +5654,16 @@ Respondé SOLO JSON válido:
                     onChange={(e) => {
                       const copy = [...rows];
                       const c = parseFloat(e.target.value) || 0;
+                      const cat = copy[idx].category || 'Almacén';
                       copy[idx] = {
                         ...copy[idx],
                         cost: c,
                         packCost: c * (Number(copy[idx].unitsPerPack) || 1),
-                        price: roundPrice(c * 1.35, roundStep, roundThreshold),
+                        price: roundPrice(
+                          c * getCategoryFactor(cat),
+                          roundStep,
+                          roundThreshold
+                        ),
                       };
                       setRows(copy);
                     }}
