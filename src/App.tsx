@@ -2398,12 +2398,18 @@ function ProductsModule({
   };
 
   const handleDeleteProduct = async (id) => {
-    if (!db || !user) return;
+    if (!db || !user || firestorePermissionDenied) {
+      setProducts((prev) => prev.filter((p) => p.id !== id));
+      showToast('Producto eliminado (modo local)');
+      return;
+    }
     try {
       await deleteDoc(doc(getStoreDocRef(), 'products', id));
+      setProducts((prev) => prev.filter((p) => p.id !== id));
       showToast('Producto eliminado');
     } catch (err) {
-      showToast('No se pudo eliminar', 'error');
+      console.error('Error al eliminar producto:', err);
+      showToast(`No se pudo eliminar: ${err?.message || 'revisá conexión o permisos'}`, 'error');
     }
   };
 
