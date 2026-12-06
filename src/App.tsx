@@ -9,6 +9,7 @@ import {
   getFirestore,
   collection,
   doc,
+  getDoc,
   setDoc,
   addDoc,
   updateDoc,
@@ -477,17 +478,30 @@ export default function App() {
         setFirestorePermissionDenied(false);
         if (snap.empty) {
           try {
-            const batch = writeBatch(db);
-            INITIAL_SAMPLE_PRODUCTS.forEach((p) => {
-              batch.set(doc(baseRef, 'products', p.id), p);
-            });
-            await batch.commit();
+            const settingsSnap = await getDoc(doc(baseRef, 'meta', 'settings'));
+            const alreadySeeded =
+              settingsSnap.exists() && Boolean(settingsSnap.data()?.seeded);
+
+            if (!alreadySeeded) {
+              const batch = writeBatch(db);
+              INITIAL_SAMPLE_PRODUCTS.forEach((p) => {
+                batch.set(doc(baseRef, 'products', p.id), p);
+              });
+              batch.set(
+                doc(baseRef, 'meta', 'settings'),
+                { seeded: true },
+                { merge: true }
+              );
+              await batch.commit();
+            } else {
+              setProducts([]);
+            }
           } catch (seedErr) {
             setProducts((prev) => (prev.length > 0 ? prev : INITIAL_SAMPLE_PRODUCTS));
             handleSnapshotError('sembrando productos')(seedErr);
           }
         } else {
-          const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+          const list = snap.docs.map((d) => ({ ...d.data(), id: d.id }));
           list.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
           setProducts(list);
         }
@@ -2424,18 +2438,55 @@ function ProductsModule({
   };
 
   const handleDeleteProduct = async (id) => {
+    if (!id) return;
     if (!db || !user || firestorePermissionDenied) {
       setProducts((prev) => prev.filter((p) => p.id !== id));
       showToast('Producto eliminado (modo local)');
       return;
     }
     try {
-      await deleteDoc(doc(getStoreDocRef(), 'products', id));
+      const storeRef = getStoreDocRef();
+      await setDoc(
+        doc(storeRef, 'meta', 'settings'),
+        { seeded: true },
+        { merge: true }
+      );
+      await deleteDoc(doc(storeRef, 'products', String(id)));
       setProducts((prev) => prev.filter((p) => p.id !== id));
       showToast('Producto eliminado');
     } catch (err) {
       console.error('Error al eliminar producto:', err);
-      showToast(`No se pudo eliminar: ${err?.message || 'revisá conexión o permisos'}`, 'error');
+      setProducts((prev) => prev.filter((p) => p.id !== id));
+      showToast(`Producto quitado localmente (${err?.message || 'revisá permisos'})`, 'error');
+    }
+  };
+
+  const handleClearAllProducts = async () => {
+    if (products.length === 0) return;
+    if (!db || !user || firestorePermissionDenied) {
+      setProducts([]);
+      showToast('Catálogo vaciado (modo local)');
+      return;
+    }
+    try {
+      const storeRef = getStoreDocRef();
+      const batch = writeBatch(db);
+      products.forEach((p) => {
+        if (p.id) {
+          batch.delete(doc(storeRef, 'products', String(p.id)));
+        }
+      });
+      batch.set(
+        doc(storeRef, 'meta', 'settings'),
+        { seeded: true },
+        { merge: true }
+      );
+      await batch.commit();
+      setProducts([]);
+      showToast('Todos los productos fueron eliminados');
+    } catch (err) {
+      console.error('Error al vaciar productos:', err);
+      showToast(`No se pudo vaciar: ${err?.message || 'revisá permisos'}`, 'error');
     }
   };
 
@@ -2566,6 +2617,16 @@ function ProductsModule({
         </div>
 
         <div className="flex flex-wrap gap-2">
+          {products.length > 0 && (
+            <button
+              type="button"
+              onClick={handleClearAllProducts}
+              className="px-3.5 py-2.5 rounded-2xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 font-bold text-xs flex items-center gap-1.5"
+            >
+              <Trash2 className="w-4 h-4" /> Borrar Todo
+            </button>
+          )}
+
           <button
             onClick={() => setShowInvoiceImporter(true)}
             className="px-4 py-2.5 rounded-2xl bg-violet-600 hover:bg-violet-700 text-white font-bold text-xs flex items-center gap-1.5 shadow-sm"
