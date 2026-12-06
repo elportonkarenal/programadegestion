@@ -401,7 +401,14 @@ export default function App() {
   const [showSyncModal, setShowSyncModal] = useState(false);
   const [tempStoreCode, setTempStoreCode] = useState(storeCode);
 
-  const [products, setProducts] = useState([]);
+  const [products, setProducts] = useState(() => {
+    try {
+      const saved = localStorage.getItem(`almacen_products_${storeCode}`);
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
   const [sales, setSales] = useState([]);
   const [expenses, setExpenses] = useState([]);
   const [customers, setCustomers] = useState([]);
@@ -449,31 +456,15 @@ export default function App() {
   };
 
   useEffect(() => {
-    if (!auth) {
-      setAuthReady(true);
-      return;
-    }
-    const unsub = onAuthStateChanged(auth, async (u) => {
-      if (u) {
-        setUser(u);
-        setAuthReady(true);
-      } else {
-        try {
-          await signInAnonymously(auth);
-        } catch (err) {
-          console.warn('Auth anónima no disponible o bloqueada:', err?.message || err);
-          setAuthReady(true);
-        }
-      }
-    });
-    return () => unsub();
-  }, []);
+    try {
+      localStorage.setItem(`almacen_products_${storeCode}`, JSON.stringify(products));
+    } catch {}
+  }, [products, storeCode]);
 
   useEffect(() => {
     if (!db || !authReady) return;
 
     if (!user) {
-      setProducts((prev) => (prev.length > 0 ? prev : INITIAL_SAMPLE_PRODUCTS));
       return;
     }
 
@@ -485,7 +476,6 @@ export default function App() {
       const msg = String(err?.message || err || '');
       if (msg.toLowerCase().includes('permission') || err?.code === 'permission-denied') {
         setFirestorePermissionDenied(true);
-        setProducts((prev) => (prev.length > 0 ? prev : INITIAL_SAMPLE_PRODUCTS));
       } else {
         console.error(`Error ${label}:`, err);
       }
@@ -493,37 +483,11 @@ export default function App() {
 
     const unsubProducts = onSnapshot(
       collection(baseRef, 'products'),
-      async (snap) => {
+      (snap) => {
         setFirestorePermissionDenied(false);
-        if (snap.empty) {
-          try {
-            const settingsSnap = await getDoc(doc(baseRef, 'meta', 'settings'));
-            const alreadySeeded =
-              settingsSnap.exists() && Boolean(settingsSnap.data()?.seeded);
-
-            if (!alreadySeeded) {
-              const batch = writeBatch(db);
-              INITIAL_SAMPLE_PRODUCTS.forEach((p) => {
-                batch.set(doc(baseRef, 'products', p.id), p);
-              });
-              batch.set(
-                doc(baseRef, 'meta', 'settings'),
-                { seeded: true },
-                { merge: true }
-              );
-              await batch.commit();
-            } else {
-              setProducts([]);
-            }
-          } catch (seedErr) {
-            setProducts((prev) => (prev.length > 0 ? prev : INITIAL_SAMPLE_PRODUCTS));
-            handleSnapshotError('sembrando productos')(seedErr);
-          }
-        } else {
-          const list = snap.docs.map((d) => ({ ...d.data(), id: d.id }));
-          list.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
-          setProducts(list);
-        }
+        const list = snap.docs.map((d) => ({ ...d.data(), id: d.id }));
+        list.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+        setProducts(list);
       },
       handleSnapshotError('productos')
     );
@@ -2739,7 +2703,7 @@ function ProductsModule({
     if (products.length === 0) return;
     if (!db || !user || firestorePermissionDenied) {
       setProducts([]);
-      showToast('Catálogo vaciado (modo local)');
+      showToast('Catálogo vaciado');
       return;
     }
     try {
@@ -2750,17 +2714,31 @@ function ProductsModule({
           batch.delete(doc(storeRef, 'products', String(p.id)));
         }
       });
-      batch.set(
-        doc(storeRef, 'meta', 'settings'),
-        { seeded: true },
-        { merge: true }
-      );
       await batch.commit();
       setProducts([]);
       showToast('Todos los productos fueron eliminados');
     } catch (err) {
       console.error('Error al vaciar productos:', err);
       showToast(`No se pudo vaciar: ${err?.message || 'revisá permisos'}`, 'error');
+    }
+  };
+
+  const handleLoadSampleProducts = async () => {
+    if (!db || !user || firestorePermissionDenied) {
+      setProducts(INITIAL_SAMPLE_PRODUCTS);
+      showToast('10 productos de ejemplo cargados');
+      return;
+    }
+    try {
+      const storeRef = getStoreDocRef();
+      const batch = writeBatch(db);
+      INITIAL_SAMPLE_PRODUCTS.forEach((p) => {
+        batch.set(doc(storeRef, 'products', p.id), p);
+      });
+      await batch.commit();
+      showToast('10 productos de ejemplo cargados');
+    } catch (err) {
+      showToast(`Error al cargar ejemplos: ${err?.message || ''}`, 'error');
     }
   };
 
@@ -2891,6 +2869,16 @@ function ProductsModule({
         </div>
 
         <div className="flex flex-wrap gap-2">
+          {products.length === 0 && (
+            <button
+              type="button"
+              onClick={handleLoadSampleProducts}
+              className="px-3.5 py-2.5 rounded-2xl bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-700 font-bold text-xs flex items-center gap-1.5"
+            >
+              <Package className="w-4 h-4" /> Cargar Ejemplos
+            </button>
+          )}
+
           {products.length > 0 && (
             <button
               type="button"
